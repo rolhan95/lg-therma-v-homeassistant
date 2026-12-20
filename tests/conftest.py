@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Generator
 import sys
 from types import SimpleNamespace
@@ -75,7 +76,13 @@ class FakeHeatPump:
         # exception code returned for every request, if set
         self.exception_code: int | None = None
         self.connect_ok = True
+        # raised by connect(), like pymodbus or the operating system would
+        self.connect_error: Exception | None = None
         self.respond = True
+        # the device rejects requests for more than this many values
+        self.max_count: int | None = None
+        # while set and not released, every request waits here
+        self.gate: asyncio.Event | None = None
         # writes: exception code per (table, address) the device rejects with
         self.write_reject: dict[tuple[str, int], int] = {}
         # (table, address) pairs the device acknowledges without changing them
@@ -101,6 +108,8 @@ class FakeHeatPump:
             return SimpleNamespace(
                 isError=lambda: True, exception_code=self.exception_code
             )
+        if self.max_count is not None and count > self.max_count:
+            return SimpleNamespace(isError=lambda: True, exception_code=2)
         if any((table, a) in self.illegal for a in range(address, address + count)):
             return SimpleNamespace(isError=lambda: True, exception_code=2)
         for a in range(address, address + count):
@@ -153,6 +162,8 @@ class FakeModbusClient:
 
     async def connect(self) -> bool:
         """Open the fake connection."""
+        if self.device.connect_error is not None:
+            raise self.device.connect_error
         self.connected = self.device.connect_ok
         return self.connected
 
@@ -166,6 +177,8 @@ class FakeModbusClient:
         device.in_flight += 1
         device.max_in_flight = max(device.max_in_flight, device.in_flight)
         try:
+            if device.gate is not None:
+                await device.gate.wait()
             return device.read(table, address, count, device_id)
         finally:
             device.in_flight -= 1
@@ -197,6 +210,8 @@ class FakeModbusClient:
         device.in_flight += 1
         device.max_in_flight = max(device.max_in_flight, device.in_flight)
         try:
+            if device.gate is not None:
+                await device.gate.wait()
             return device.write(table, address, value, device_id)
         finally:
             device.in_flight -= 1

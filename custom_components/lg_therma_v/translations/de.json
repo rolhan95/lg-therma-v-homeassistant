@@ -363,6 +363,9 @@
     },
     "read_failed": {
       "message": "Das Register konnte nicht gelesen werden: {error}"
+    },
+    "read_busy": {
+      "message": "Für diese Wärmepumpe läuft noch ein anderer Lesevorgang. Warten Sie, bis er abgeschlossen ist, und versuchen Sie es erneut."
     }
   }
 }

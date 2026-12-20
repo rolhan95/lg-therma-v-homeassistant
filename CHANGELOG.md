@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.1 – 2026-12-20
+
+Security and robustness fixes after a security review of version 0.1.0.
+
+- The service `lg_therma_v.read_register` is now available to administrators (and to automations and scripts) only, and one call runs at a time
+- The write lock and the minimum change of a set point now also hold when the number field and the climate entity are used at the same moment
+- After write access is switched off or the heat pump is removed, requests that were still waiting are no longer sent
+- An address the heat pump rejects is only taken out of the polling after three rejections in a row and is tried again once an hour; a single faulty reply no longer makes entities unavailable until a reload
+- A block the heat pump only answers in smaller requests is split instead of being asked again in every cycle
+- Error messages no longer contain the address of the gateway or the serial port; the debug log still does
+- Diagnostics additionally list the addresses that were rejected lately and are still being read
+
 ## 0.1.0 – 2026-12-20
 
 First release. By default the integration only reads and never sends a write request to the heat pump.
@@ -17,6 +29,18 @@ First release. By default the integration only reads and never sends a write req
 - German and English translations
 
 ---
+
+## 0.1.1 – 20.12.2026
+
+Korrekturen für Sicherheit und Robustheit nach einer Sicherheitsprüfung der Version 0.1.0.
+
+- Der Service `lg_therma_v.read_register` steht nur noch Administratoren (sowie Automationen und Skripten) zur Verfügung, und es läuft immer nur ein Aufruf gleichzeitig
+- Schreibsperre und Mindeständerung eines Sollwerts gelten jetzt auch, wenn Zahlenfeld und Klima-Entität im selben Moment bedient werden
+- Nach dem Abschalten des Schreibzugriffs oder dem Entfernen der Wärmepumpe werden noch wartende Anfragen nicht mehr gesendet
+- Eine Adresse, die die Wärmepumpe ablehnt, wird erst nach drei Ablehnungen in Folge aus der Abfrage genommen und einmal pro Stunde erneut versucht; eine einzelne fehlerhafte Antwort macht Entitäten nicht mehr bis zum Neuladen „nicht verfügbar“
+- Ein Block, den die Wärmepumpe nur in kleineren Anfragen beantwortet, wird geteilt, statt in jedem Zyklus erneut angefragt zu werden
+- Fehlermeldungen enthalten nicht mehr die Adresse des Gateways oder den seriellen Anschluss; im Debug-Log steht sie weiterhin
+- Die Diagnose nennt zusätzlich die Adressen, die zuletzt abgelehnt wurden und noch gelesen werden
 
 ## 0.1.0 – 20.12.2026
 
