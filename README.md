@@ -96,7 +96,7 @@ Both counters survive restarts. Time without data, for example during a connecti
 LG has not published a register list. The register map of this integration was compiled from community sources and may differ on your unit. To check it:
 
 - **Diagnostics**: on the device page choose "Download diagnostics". The file lists every register that was read with its raw value, the signed value and the decoded value.
-- **Service** `lg_therma_v.read_register`: reads any address, for example
+- **Service** `lg_therma_v.read_register`: reads any address. It is available to administrators and to automations and scripts, and one call runs at a time. For example
 
   ```yaml
   action: lg_therma_v.read_register
@@ -106,7 +106,7 @@ LG has not published a register list. The register map of this integration was c
     count: 1
   ```
 
-If the heat pump rejects an address, the integration stops reading it, the affected entity becomes unavailable and the address is listed in the diagnostics.
+If the heat pump rejects an address in three poll cycles in a row, the integration stops reading it, the affected entity becomes unavailable and the address is listed in the diagnostics. Once an hour the integration tries such an address again and reads it again as soon as it answers.
 
 ## Register map of the profile "Therma V R32 Monobloc (2021)"
 

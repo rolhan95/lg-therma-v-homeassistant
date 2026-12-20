@@ -1,5 +1,7 @@
 """Build translations/en.json and translations/de.json from one table.
 
+Version 1.2.0 (2026-12-20): error message when a read_register call is refused
+    because another one is still running.
 Version 1.1.0 (2026-12-20): texts for write access (options, switch, number,
     select, climate, repair issues, error messages).
 Version 1.0.0 (2026-12-20): first version.
@@ -502,6 +504,12 @@ T: dict[str, Any] = {
             "message": (
                 "The register could not be read: {error}",
                 "Das Register konnte nicht gelesen werden: {error}",
+            )
+        },
+        "read_busy": {
+            "message": (
+                "Another read of this heat pump is still running. Wait until it has finished and try again.",
+                "Für diese Wärmepumpe läuft noch ein anderer Lesevorgang. Warten Sie, bis er abgeschlossen ist, und versuchen Sie es erneut.",
             )
         },
     },

@@ -5,6 +5,10 @@ possible. Writing is refused for every address that was not handed to the
 client as writable when it was created; without such addresses the client
 never sends a write request. Every write is verified by reading the value
 back.
+
+Error texts never name the gateway address or the serial port: they reach
+the user who called a service. The endpoint is only written to the debug
+log.
 """
 
 from __future__ import annotations
@@ -57,6 +61,10 @@ class ThermaVConnectionError(ThermaVError):
 
 class ThermaVNoResponseError(ThermaVConnectionError):
     """The connection is open, but the heat pump does not answer."""
+
+
+class ThermaVClosedError(ThermaVConnectionError):
+    """The client was closed and does not send anything any more."""
 
 
 class ThermaVRegisterError(ThermaVError):
@@ -114,7 +122,7 @@ class ConnectionSettings:
 
     @property
     def target(self) -> str:
-        """Return a short description of the endpoint for log messages."""
+        """Return a short description of the endpoint for the debug log."""
         if self.connection_type == CONNECTION_SERIAL:
             return str(self.serial_port)
         return f"{self.host}:{self.port}"
@@ -184,6 +192,7 @@ class ThermaVClient:
         self._client: PymodbusClient | None = None
         self._lock = asyncio.Lock()
         self._last_request_end = 0.0
+        self._closed = False
 
     @property
     def settings(self) -> ConnectionSettings:
@@ -201,7 +210,14 @@ class ThermaVClient:
         return self._client is not None and self._client.connected
 
     async def async_close(self) -> None:
-        """Close the connection."""
+        """Close the connection for good.
+
+        A closed client never connects again: requests that were still
+        waiting for the lock fail instead of being sent. This matters when
+        the config entry is reloaded with less write access; the new entry
+        gets a new client.
+        """
+        self._closed = True
         async with self._lock:
             self._close()
 
@@ -214,6 +230,8 @@ class ThermaVClient:
                 _LOGGER.debug("Error while closing the connection", exc_info=True)
 
     async def _ensure_connected(self) -> PymodbusClient:
+        if self._closed:
+            raise ThermaVClosedError("The connection was closed")
         if self._client is not None and self._client.connected:
             return self._client
         self._close()
@@ -222,12 +240,12 @@ class ThermaVClient:
             connected = await client.connect()
         except (ModbusException, OSError, TimeoutError) as err:
             client.close()
-            raise ThermaVConnectionError(
-                f"Cannot connect to {self._settings.target}: {err}"
-            ) from err
+            _LOGGER.debug("Cannot connect to %s: %s", self._settings.target, err)
+            raise ThermaVConnectionError("Cannot connect to the gateway") from err
         if not connected:
             client.close()
-            raise ThermaVConnectionError(f"Cannot connect to {self._settings.target}")
+            _LOGGER.debug("Cannot connect to %s", self._settings.target)
+            raise ThermaVConnectionError("Cannot connect to the gateway")
         self._client = client
         return client
 
@@ -285,9 +303,15 @@ class ThermaVClient:
                     )
             except (ModbusException, OSError, TimeoutError) as err:
                 self._close()
+                _LOGGER.debug(
+                    "No answer from %s (write %s %s): %s",
+                    self._settings.target,
+                    register_type.value,
+                    address,
+                    err,
+                )
                 raise ThermaVNoResponseError(
-                    f"No answer from {self._settings.target} "
-                    f"(write {register_type.value} {address}): {err}"
+                    f"No answer (write {register_type.value} {address})"
                 ) from err
             finally:
                 self._last_request_end = asyncio.get_running_loop().time()
@@ -318,9 +342,15 @@ class ThermaVClient:
         except (ModbusException, OSError, TimeoutError) as err:
             # No answer: drop the connection so the next cycle starts clean.
             self._close()
+            _LOGGER.debug(
+                "No answer from %s (%s %s): %s",
+                self._settings.target,
+                register_type.value,
+                address,
+                err,
+            )
             raise ThermaVNoResponseError(
-                f"No answer from {self._settings.target} "
-                f"({register_type.value} {address}): {err}"
+                f"No answer ({register_type.value} {address})"
             ) from err
         finally:
             self._last_request_end = asyncio.get_running_loop().time()
@@ -336,8 +366,7 @@ class ThermaVClient:
         if len(values) != count:
             self._close()
             raise ThermaVNoResponseError(
-                f"Incomplete answer from {self._settings.target} "
-                f"({register_type.value} {address}): "
+                f"Incomplete answer ({register_type.value} {address}): "
                 f"{len(values)} of {count} values"
             )
         return values

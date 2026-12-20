@@ -60,6 +60,12 @@ REQUEST_PAUSE: Final = 0.15
 # Reconnect backoff: the poll interval doubles with every failed cycle.
 MAX_BACKOFF_INTERVAL: Final = 300
 
+# An address is only taken out of the poll plan after the heat pump rejected
+# it in this many cycles in a row. Addresses that were taken out are tried
+# again at this interval (seconds) and come back as soon as they answer.
+DROP_AFTER_REJECTIONS: Final = 3
+REPROBE_INTERVAL: Final = 3600
+
 # Thermal calculation
 SPECIFIC_HEAT_WATER: Final = 4.186  # kJ/(kg*K), water at about 1 kg/l
 # Below this electrical power no COP is calculated (standby consumption).

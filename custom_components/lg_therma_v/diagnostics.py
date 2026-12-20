@@ -76,6 +76,10 @@ async def async_get_config_entry_diagnostics(
                 register_type.value: sorted(addresses)
                 for register_type, addresses in coordinator.unsupported.items()
             },
+            "rejected": {
+                register_type.value: sorted(addresses)
+                for register_type, addresses in coordinator.rejected.items()
+            },
             "last_update_success": coordinator.last_update_success,
             "consecutive_failures": coordinator.consecutive_failures,
             "update_interval_seconds": (

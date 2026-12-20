@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
@@ -9,6 +11,7 @@ from homeassistant.core import HomeAssistant
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.lg_therma_v.const import REPROBE_INTERVAL
 from custom_components.lg_therma_v.coordinator import decode_sensor
 from custom_components.lg_therma_v.profiles import PROFILES, RegisterBlock, RegisterType
 
@@ -140,33 +143,50 @@ async def test_rejected_block_falls_back_to_supported_addresses(
     config_entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
 ) -> None:
-    """If the device rejects an address, the rest of the block is still read."""
+    """If the device rejects an address, the rest of the block is still read.
+
+    The address is tried on its own for three cycles before it is given up.
+    """
     heat_pump.illegal.add(("input", 8))  # this model has no flow rate register
 
     assert await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
     coordinator = config_entry.runtime_data
 
-    assert coordinator.unsupported == {RegisterType.INPUT: {8}}
-    assert coordinator.plan == [
-        RegisterBlock(RegisterType.COIL, 0, 3),
-        RegisterBlock(RegisterType.DISCRETE, 0, 14),
-        RegisterBlock(RegisterType.INPUT, 0, 8),
-        RegisterBlock(RegisterType.INPUT, 9, 5),
-        RegisterBlock(RegisterType.INPUT, 16, 9),
-        RegisterBlock(RegisterType.HOLDING, 0, 10),
-    ]
     # first cycle: the block, then every address once
     assert heat_pump.reads[2:17] == [
         ("input", 0, 14, 1),
         *[("input", address, 1, 1) for address in range(14)],
+    ]
+    # one rejection is not enough to give the address up
+    assert coordinator.unsupported == {}
+    assert coordinator.rejected == {RegisterType.INPUT: {8}}
+    assert coordinator.plan == [
+        RegisterBlock(RegisterType.COIL, 0, 3),
+        RegisterBlock(RegisterType.DISCRETE, 0, 14),
+        RegisterBlock(RegisterType.INPUT, 0, 8),
+        RegisterBlock(RegisterType.INPUT, 8, 1),
+        RegisterBlock(RegisterType.INPUT, 9, 5),
+        RegisterBlock(RegisterType.INPUT, 16, 9),
+        RegisterBlock(RegisterType.HOLDING, 0, 10),
     ]
 
     assert state_of(hass, config_entry, "sensor", "flow_rate") == STATE_UNAVAILABLE
     assert state_of(hass, config_entry, "sensor", "outdoor_temperature") == "-5.0"
     assert state_of(hass, config_entry, "sensor", "thermal_power") == STATE_UNKNOWN
 
-    # later cycles only read what the device supports
+    # second cycle: the address is asked again, on its own
+    heat_pump.reads.clear()
+    await advance(hass, freezer, 30)
+    assert ("input", 8, 1, 1) in heat_pump.reads
+    assert len(heat_pump.reads) == 7
+    assert coordinator.unsupported == {}
+
+    # third rejection in a row: now it is no longer read
+    await advance(hass, freezer, 30)
+    assert coordinator.unsupported == {RegisterType.INPUT: {8}}
+    assert coordinator.rejected == {}
+
     heat_pump.reads.clear()
     await advance(hass, freezer, 30)
     assert heat_pump.reads == [
@@ -176,6 +196,175 @@ async def test_rejected_block_falls_back_to_supported_addresses(
         ("input", 9, 5, 1),
         ("input", 16, 9, 1),
         ("holding", 0, 10, 1),
+    ]
+    assert state_of(hass, config_entry, "sensor", "outdoor_temperature") == "-5.0"
+
+
+async def test_single_rejection_does_not_change_the_plan_for_good(
+    hass: HomeAssistant,
+    heat_pump: FakeHeatPump,
+    loaded_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """An address that is rejected once and then answers again stays."""
+    coordinator = loaded_entry.runtime_data
+    heat_pump.illegal.update({("input", 8), ("discrete", 13), ("input", 0)})
+    await advance(hass, freezer, 30)
+    assert coordinator.last_update_success
+    assert coordinator.rejected == {
+        RegisterType.INPUT: {0, 8},
+        RegisterType.DISCRETE: {13},
+    }
+    assert state_of(hass, loaded_entry, "sensor", "flow_rate") == STATE_UNAVAILABLE
+    assert state_of(hass, loaded_entry, "binary_sensor", "error") == STATE_UNAVAILABLE
+
+    # rejected a second time, still not given up
+    await advance(hass, freezer, 30)
+    assert coordinator.unsupported == {}
+
+    heat_pump.illegal.clear()
+    await advance(hass, freezer, 30)
+    assert coordinator.rejected == {}
+    assert coordinator.unsupported == {}
+    assert coordinator.plan == list(PROFILE.blocks)
+    assert state_of(hass, loaded_entry, "sensor", "flow_rate") == "20.0"
+    assert state_of(hass, loaded_entry, "binary_sensor", "error") == STATE_OFF
+
+    heat_pump.reads.clear()
+    await advance(hass, freezer, 30)
+    assert heat_pump.reads == FULL_CYCLE
+
+
+async def test_cycle_without_any_value_never_empties_the_plan(
+    hass: HomeAssistant,
+    heat_pump: FakeHeatPump,
+    loaded_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """If every address is rejected, the cycle fails and the plan stays."""
+    coordinator = loaded_entry.runtime_data
+    heat_pump.exception_code = 2  # "illegal data address" for every request
+    for _ in range(5):
+        await advance(hass, freezer, coordinator.update_interval.total_seconds())
+        assert not coordinator.last_update_success
+        assert coordinator.unsupported == {}
+        assert coordinator.rejected == {}
+        assert coordinator.plan == list(PROFILE.blocks)
+    # failed cycles back off like a lost connection
+    assert coordinator.update_interval.total_seconds() == 300
+    assert state_of(hass, loaded_entry, "sensor", "error_code") == STATE_UNAVAILABLE
+
+    heat_pump.exception_code = None
+    await advance(hass, freezer, 300)
+    assert coordinator.last_update_success
+    assert coordinator.plan == list(PROFILE.blocks)
+    assert state_of(hass, loaded_entry, "sensor", "error_code") == "0"
+    heat_pump.reads.clear()
+    await advance(hass, freezer, 30)
+    assert heat_pump.reads == FULL_CYCLE
+
+
+async def test_given_up_address_is_tried_again_and_comes_back(
+    hass: HomeAssistant,
+    heat_pump: FakeHeatPump,
+    loaded_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Addresses that are no longer read are checked again once an hour."""
+    coordinator = loaded_entry.runtime_data
+    heat_pump.illegal.update({("input", 8), ("holding", 9)})
+    for _ in range(3):
+        await advance(hass, freezer, 30)
+    assert coordinator.unsupported == {
+        RegisterType.INPUT: {8},
+        RegisterType.HOLDING: {9},
+    }
+
+    # still rejected at the first check: they stay out, the cycle succeeds
+    heat_pump.reads.clear()
+    await advance(hass, freezer, REPROBE_INTERVAL)
+    assert coordinator.last_update_success
+    assert sorted(heat_pump.reads[-2:]) == [("holding", 9, 1, 1), ("input", 8, 1, 1)]
+    assert coordinator.unsupported == {
+        RegisterType.INPUT: {8},
+        RegisterType.HOLDING: {9},
+    }
+
+    # between two checks they are not asked
+    heat_pump.illegal.clear()
+    heat_pump.reads.clear()
+    await advance(hass, freezer, 30)
+    assert ("input", 8, 1, 1) not in heat_pump.reads
+    assert state_of(hass, loaded_entry, "sensor", "flow_rate") == STATE_UNAVAILABLE
+
+    await advance(hass, freezer, REPROBE_INTERVAL)
+    assert coordinator.unsupported == {}
+    assert coordinator.plan == list(PROFILE.blocks)
+    assert state_of(hass, loaded_entry, "sensor", "flow_rate") == "20.0"
+
+    heat_pump.reads.clear()
+    await advance(hass, freezer, 30)
+    assert heat_pump.reads == FULL_CYCLE
+
+
+async def test_failed_check_of_given_up_addresses_keeps_the_cycle(
+    hass: HomeAssistant,
+    heat_pump: FakeHeatPump,
+    loaded_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A temporary error while checking again does not fail the poll cycle."""
+    coordinator = loaded_entry.runtime_data
+    heat_pump.illegal.add(("input", 8))
+    for _ in range(3):
+        await advance(hass, freezer, 30)
+    assert coordinator.unsupported == {RegisterType.INPUT: {8}}
+
+    # "device busy" for the single address only
+    original = heat_pump.read
+
+    def read(table: str, address: int, count: int, device_id: int):
+        if (table, address, count) == ("input", 8, 1):
+            heat_pump.reads.append((table, address, count, device_id))
+            return SimpleNamespace(isError=lambda: True, exception_code=6)
+        return original(table, address, count, device_id)
+
+    heat_pump.read = read
+    await advance(hass, freezer, REPROBE_INTERVAL)
+    assert coordinator.last_update_success
+    assert coordinator.unsupported == {RegisterType.INPUT: {8}}
+    assert state_of(hass, loaded_entry, "sensor", "outdoor_temperature") == "-5.0"
+
+
+async def test_block_too_large_for_the_device_is_read_in_smaller_parts(
+    hass: HomeAssistant,
+    heat_pump: FakeHeatPump,
+    loaded_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A block is halved until the device accepts it; no address is given up."""
+    coordinator = loaded_entry.runtime_data
+    heat_pump.max_count = 4
+    for _ in range(4):
+        await advance(hass, freezer, 30)
+        assert coordinator.last_update_success
+        assert state_of(hass, loaded_entry, "sensor", "outdoor_temperature") == "-5.0"
+    assert coordinator.unsupported == {}
+    assert coordinator.rejected == {}
+
+    # the plan converged: every request fits, nothing is asked twice
+    heat_pump.reads.clear()
+    await advance(hass, freezer, 30)
+    assert all(count <= 4 for _, _, count, _ in heat_pump.reads)
+    covered = [
+        (table, address)
+        for table, start, count, _ in heat_pump.reads
+        for address in range(start, start + count)
+    ]
+    assert len(covered) == len(set(covered)) == 50
+    assert heat_pump.reads == [
+        (block.register_type.value, block.start, block.count, 1)
+        for block in coordinator.plan
     ]
 
 

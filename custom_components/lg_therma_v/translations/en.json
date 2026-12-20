@@ -363,6 +363,9 @@
     },
     "read_failed": {
       "message": "The register could not be read: {error}"
+    },
+    "read_busy": {
+      "message": "Another read of this heat pump is still running. Wait until it has finished and try again."
     }
   }
 }
