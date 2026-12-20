@@ -10,11 +10,16 @@ from __future__ import annotations
 
 from .model import (
     BinarySensorDef,
+    ClimateDef,
+    ConditionalLimits,
+    NumberDef,
     Profile,
     RegisterBlock,
     RegisterRef,
     RegisterType,
+    SelectDef,
     SensorDef,
+    SwitchDef,
 )
 from .therma_v_r32_2021 import PROFILE as THERMA_V_R32_2021
 
@@ -27,9 +32,14 @@ __all__ = [
     "DEFAULT_PROFILE",
     "PROFILES",
     "BinarySensorDef",
+    "ClimateDef",
+    "ConditionalLimits",
+    "NumberDef",
     "Profile",
     "RegisterBlock",
     "RegisterRef",
     "RegisterType",
+    "SelectDef",
     "SensorDef",
+    "SwitchDef",
 ]
