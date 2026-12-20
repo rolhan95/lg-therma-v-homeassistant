@@ -1,0 +1,8 @@
+# Test environment for Home Assistant 2026.12.3 (Python 3.14)
+pytest-homeassistant==2026.12.3
+pytest-cov==7.1.0
+ruff==0.17.8
+
+# Runtime requirement of the integration (same pin as Home Assistant core)
+pymodbus==3.13.1
+pyserial==3.5

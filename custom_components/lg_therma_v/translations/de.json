@@ -1,0 +1,272 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "LG Therma V (Modbus)",
+        "description": "Binden Sie eine LG-Therma-V-Wärmepumpe über Modbus an. Diese Version liest nur Werte und sendet nie einen Schreibbefehl an die Wärmepumpe.",
+        "data": {
+          "connection_type": "Verbindungsart",
+          "slave_id": "Slave-ID",
+          "profile": "Geräteprofil",
+          "scan_interval": "Abfrageintervall"
+        },
+        "data_description": {
+          "connection_type": "Modbus TCP: Das Gateway setzt Modbus TCP in RTU um. RTU über TCP: Das Gateway leitet die seriellen Daten unverändert weiter (transparenter Modus). Seriell: ein USB-RS-485-Adapter am Home-Assistant-Rechner.",
+          "slave_id": "Modbus-Adresse der Wärmepumpe, 1 bis 247. Die Werkseinstellung ist 1.",
+          "profile": "Registertabelle Ihrer Baureihe. Beispiel: Therma V R32 Monobloc (2021) für die HM121M U33.",
+          "scan_interval": "So oft werden alle Werte gelesen, 10 bis 120 Sekunden. Beispiel: 30. Kurze Intervalle belasten den Bus der Wärmepumpe stärker."
+        }
+      },
+      "network": {
+        "title": "RS-485-Gateway",
+        "description": "Die Verbindung wird geprüft, indem die Vorlauftemperatur gelesen wird.",
+        "data": {
+          "host": "Host",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "IP-Adresse oder Hostname des RS-485-zu-LAN-Gateways. Beispiel: 192.168.1.50",
+          "port": "TCP-Port des Gateways. Beispiel: 502 bei Modbus TCP; im transparenten Modus der im Gateway eingestellte Port."
+        }
+      },
+      "serial": {
+        "title": "Serieller Anschluss",
+        "description": "Die Verbindung wird geprüft, indem die Vorlauftemperatur gelesen wird. Datenformat: 8 Datenbits, keine Parität, 1 Stoppbit.",
+        "data": {
+          "serial_port": "Serieller Anschluss",
+          "baudrate": "Baudrate"
+        },
+        "data_description": {
+          "serial_port": "Gerätepfad des USB-RS-485-Adapters. Beispiel: /dev/ttyUSB0 oder /dev/serial/by-id/usb-…",
+          "baudrate": "Geschwindigkeit der seriellen Verbindung. Die Wärmepumpe nutzt 9600."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Die Verbindung konnte nicht aufgebaut werden. Prüfen Sie Host, Port und ob das Gateway eingeschaltet und im Netzwerk erreichbar ist.",
+      "no_response": "Die Verbindung steht, aber die Wärmepumpe antwortet nicht. Prüfen Sie die Verbindungsart (Modbus TCP oder RTU über TCP muss zur Einstellung des Gateways passen), die Slave-ID, die Baudrate 9600 8N1 und die Verdrahtung von A und B.",
+      "invalid_response": "Die Wärmepumpe hat das Testregister (Vorlauftemperatur) abgelehnt. Das gewählte Geräteprofil passt vermutlich nicht zu diesem Modell."
+    },
+    "abort": {
+      "already_configured": "Diese Wärmepumpe ist bereits eingerichtet.",
+      "reconfigure_successful": "Die Verbindungseinstellungen wurden gespeichert."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Optionen",
+        "data": {
+          "scan_interval": "Abfrageintervall",
+          "power_sensor": "Sensor für elektrische Leistung (optional)"
+        },
+        "data_description": {
+          "scan_interval": "So oft werden alle Werte gelesen, 10 bis 120 Sekunden. Beispiel: 30. Kurze Intervalle belasten den Bus der Wärmepumpe stärker.",
+          "power_sensor": "Sensor, der die elektrische Leistung der Wärmepumpe misst, zum Beispiel ein Stromzähler. Ist er gesetzt, wird der Sensor für die Leistungszahl (COP) angelegt. Leer lassen, um ihn zu entfernen."
+        }
+      }
+    }
+  },
+  "selector": {
+    "connection_type": {
+      "options": {
+        "tcp": "Modbus TCP",
+        "rtuovertcp": "RTU über TCP",
+        "serial": "Seriell"
+      }
+    },
+    "register_type": {
+      "options": {
+        "coil": "Coil",
+        "discrete": "Discrete Input",
+        "holding": "Holding-Register",
+        "input": "Input-Register"
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "heating_cooling_enabled": {
+        "name": "Heizen/Kühlen eingeschaltet"
+      },
+      "dhw_enabled": {
+        "name": "Warmwasser eingeschaltet"
+      },
+      "silent_mode": {
+        "name": "Leiser Betrieb"
+      },
+      "water_flow_status": {
+        "name": "Durchfluss vorhanden"
+      },
+      "water_pump": {
+        "name": "Wasserpumpe"
+      },
+      "external_pump": {
+        "name": "Externe Pumpe"
+      },
+      "compressor": {
+        "name": "Verdichter"
+      },
+      "defrost": {
+        "name": "Abtauung"
+      },
+      "dhw_heating": {
+        "name": "Warmwasserbereitung"
+      },
+      "dhw_tank_heater": {
+        "name": "Heizstab Warmwasserspeicher"
+      },
+      "silent_mode_status": {
+        "name": "Leiser Betrieb aktiv"
+      },
+      "error": {
+        "name": "Störung"
+      }
+    },
+    "sensor": {
+      "error_code": {
+        "name": "Fehlercode"
+      },
+      "operation_state": {
+        "name": "Betriebszustand",
+        "state": {
+          "standby": "Bereitschaft",
+          "cooling": "Kühlen",
+          "heating": "Heizen"
+        }
+      },
+      "water_inlet_temperature": {
+        "name": "Rücklauftemperatur"
+      },
+      "water_outlet_temperature": {
+        "name": "Vorlauftemperatur"
+      },
+      "backup_heater_outlet_temperature": {
+        "name": "Temperatur nach Heizstab"
+      },
+      "dhw_tank_temperature": {
+        "name": "Warmwasserspeicher"
+      },
+      "solar_collector_temperature": {
+        "name": "Solarkollektor"
+      },
+      "room_temperature": {
+        "name": "Raumtemperatur Kreis 1"
+      },
+      "flow_rate": {
+        "name": "Durchfluss"
+      },
+      "circuit2_flow_temperature": {
+        "name": "Vorlauftemperatur Kreis 2"
+      },
+      "circuit2_room_temperature": {
+        "name": "Raumtemperatur Kreis 2"
+      },
+      "outdoor_temperature": {
+        "name": "Außentemperatur"
+      },
+      "water_pressure": {
+        "name": "Wasserdruck"
+      },
+      "suction_temperature": {
+        "name": "Sauggastemperatur"
+      },
+      "discharge_temperature": {
+        "name": "Heißgastemperatur"
+      },
+      "refrigerant_high_pressure": {
+        "name": "Hochdruck Kältekreis"
+      },
+      "refrigerant_low_pressure": {
+        "name": "Niederdruck Kältekreis"
+      },
+      "compressor_frequency": {
+        "name": "Verdichterfrequenz"
+      },
+      "operation_mode": {
+        "name": "Betriebsart",
+        "state": {
+          "cool": "Kühlen",
+          "auto": "Auto",
+          "heat": "Heizen"
+        }
+      },
+      "control_method": {
+        "name": "Regelart",
+        "state": {
+          "water_outlet": "Vorlauftemperatur",
+          "water_inlet": "Rücklauftemperatur",
+          "room_air": "Raumtemperatur"
+        }
+      },
+      "target_temperature_circuit1": {
+        "name": "Solltemperatur Kreis 1"
+      },
+      "auto_mode_offset_circuit1": {
+        "name": "Sollwertverschiebung Auto Kreis 1"
+      },
+      "target_temperature_circuit2": {
+        "name": "Solltemperatur Kreis 2"
+      },
+      "auto_mode_offset_circuit2": {
+        "name": "Sollwertverschiebung Auto Kreis 2"
+      },
+      "dhw_target_temperature": {
+        "name": "Warmwasser-Solltemperatur"
+      },
+      "energy_state": {
+        "name": "Energiezustand"
+      },
+      "thermal_power": {
+        "name": "Wärmeleistung"
+      },
+      "thermal_energy": {
+        "name": "Wärmeenergie"
+      },
+      "extracted_energy": {
+        "name": "Entnommene Wärme"
+      },
+      "cop": {
+        "name": "Leistungszahl (COP)"
+      }
+    }
+  },
+  "services": {
+    "read_register": {
+      "name": "Register lesen",
+      "description": "Liest eine oder mehrere Modbus-Adressen direkt von der Wärmepumpe und gibt die Rohwerte zurück. Damit prüfen Sie Adressen an Ihrem Gerät. Es wird nichts geschrieben.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Wärmepumpe",
+          "description": "Die Wärmepumpe, von der gelesen wird. Nur nötig, wenn mehr als eine eingerichtet ist."
+        },
+        "register_type": {
+          "name": "Registertyp",
+          "description": "Die Modbus-Tabelle: Coil, Discrete Input, Holding-Register oder Input-Register."
+        },
+        "address": {
+          "name": "Adresse",
+          "description": "Erste Adresse, ab 0 gezählt. Beispiel: 3 für die Vorlauftemperatur (Nummer 30004 im LG-Handbuch)."
+        },
+        "count": {
+          "name": "Anzahl",
+          "description": "So viele aufeinanderfolgende Adressen werden gelesen, 1 bis 32."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "unknown_profile": {
+      "message": "Das Geräteprofil {profile} gibt es in dieser Version der Integration nicht. Entfernen Sie den Eintrag und richten Sie die Wärmepumpe neu ein."
+    },
+    "entry_not_loaded": {
+      "message": "Es ist keine Wärmepumpe geladen. Prüfen Sie unter Einstellungen > Geräte & Dienste, ob die Integration eingerichtet und verbunden ist."
+    },
+    "entry_required": {
+      "message": "Es sind mehrere Wärmepumpen eingerichtet. Wählen Sie im Feld „Wärmepumpe“ aus, von welcher gelesen wird."
+    },
+    "read_failed": {
+      "message": "Das Register konnte nicht gelesen werden: {error}"
+    }
+  }
+}

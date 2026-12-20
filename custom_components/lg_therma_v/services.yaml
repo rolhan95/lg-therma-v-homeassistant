@@ -1,0 +1,34 @@
+read_register:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: lg_therma_v
+    register_type:
+      required: true
+      default: input
+      selector:
+        select:
+          translation_key: register_type
+          options:
+            - coil
+            - discrete
+            - holding
+            - input
+    address:
+      required: true
+      default: 3
+      selector:
+        number:
+          min: 0
+          max: 65535
+          mode: box
+    count:
+      required: false
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 32
+          mode: box

@@ -1,0 +1,272 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "LG Therma V (Modbus)",
+        "description": "Connect an LG Therma V heat pump via Modbus. This version only reads values and never sends a write request to the heat pump.",
+        "data": {
+          "connection_type": "Connection type",
+          "slave_id": "Slave ID",
+          "profile": "Device profile",
+          "scan_interval": "Poll interval"
+        },
+        "data_description": {
+          "connection_type": "Modbus TCP: the gateway converts Modbus TCP to RTU. RTU over TCP: the gateway forwards the serial data unchanged (transparent mode). Serial: a USB RS-485 adapter on the Home Assistant host.",
+          "slave_id": "Modbus address of the heat pump, 1 to 247. The factory setting is 1.",
+          "profile": "Register map of your model series. Example: Therma V R32 Monobloc (2021) for the HM121M U33.",
+          "scan_interval": "How often all values are read, 10 to 120 seconds. Example: 30. Short intervals put more load on the heat pump's bus."
+        }
+      },
+      "network": {
+        "title": "RS-485 gateway",
+        "description": "The connection is tested by reading the water outlet temperature.",
+        "data": {
+          "host": "Host",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "IP address or host name of the RS-485 to LAN gateway. Example: 192.168.1.50",
+          "port": "TCP port of the gateway. Example: 502 for Modbus TCP; in transparent mode the port set in the gateway."
+        }
+      },
+      "serial": {
+        "title": "Serial port",
+        "description": "The connection is tested by reading the water outlet temperature. Data format: 8 data bits, no parity, 1 stop bit.",
+        "data": {
+          "serial_port": "Serial port",
+          "baudrate": "Baud rate"
+        },
+        "data_description": {
+          "serial_port": "Device path of the USB RS-485 adapter. Example: /dev/ttyUSB0 or /dev/serial/by-id/usb-…",
+          "baudrate": "Speed of the serial connection. The heat pump uses 9600."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "The connection could not be opened. Check the host, the port and whether the gateway is switched on and reachable in the network.",
+      "no_response": "The connection is open, but the heat pump does not answer. Check the connection type (Modbus TCP or RTU over TCP must match the gateway setting), the slave ID, the baud rate 9600 8N1 and the wiring of A and B.",
+      "invalid_response": "The heat pump rejected the test register (water outlet temperature). The selected device profile probably does not match this model."
+    },
+    "abort": {
+      "already_configured": "This heat pump is already set up.",
+      "reconfigure_successful": "The connection settings were saved."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options",
+        "data": {
+          "scan_interval": "Poll interval",
+          "power_sensor": "Electrical power sensor (optional)"
+        },
+        "data_description": {
+          "scan_interval": "How often all values are read, 10 to 120 seconds. Example: 30. Short intervals put more load on the heat pump's bus.",
+          "power_sensor": "Sensor that measures the electrical power of the heat pump, for example a power meter. If set, the COP sensor is created. Leave empty to remove it."
+        }
+      }
+    }
+  },
+  "selector": {
+    "connection_type": {
+      "options": {
+        "tcp": "Modbus TCP",
+        "rtuovertcp": "RTU over TCP",
+        "serial": "Serial"
+      }
+    },
+    "register_type": {
+      "options": {
+        "coil": "Coil",
+        "discrete": "Discrete input",
+        "holding": "Holding register",
+        "input": "Input register"
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "heating_cooling_enabled": {
+        "name": "Heating/cooling enabled"
+      },
+      "dhw_enabled": {
+        "name": "Hot water enabled"
+      },
+      "silent_mode": {
+        "name": "Silent mode"
+      },
+      "water_flow_status": {
+        "name": "Water flow"
+      },
+      "water_pump": {
+        "name": "Water pump"
+      },
+      "external_pump": {
+        "name": "External pump"
+      },
+      "compressor": {
+        "name": "Compressor"
+      },
+      "defrost": {
+        "name": "Defrosting"
+      },
+      "dhw_heating": {
+        "name": "Hot water heating"
+      },
+      "dhw_tank_heater": {
+        "name": "Hot water tank heater"
+      },
+      "silent_mode_status": {
+        "name": "Silent mode active"
+      },
+      "error": {
+        "name": "Error"
+      }
+    },
+    "sensor": {
+      "error_code": {
+        "name": "Error code"
+      },
+      "operation_state": {
+        "name": "Operating state",
+        "state": {
+          "standby": "Standby",
+          "cooling": "Cooling",
+          "heating": "Heating"
+        }
+      },
+      "water_inlet_temperature": {
+        "name": "Water inlet temperature"
+      },
+      "water_outlet_temperature": {
+        "name": "Water outlet temperature"
+      },
+      "backup_heater_outlet_temperature": {
+        "name": "Backup heater outlet temperature"
+      },
+      "dhw_tank_temperature": {
+        "name": "Hot water tank temperature"
+      },
+      "solar_collector_temperature": {
+        "name": "Solar collector temperature"
+      },
+      "room_temperature": {
+        "name": "Room temperature circuit 1"
+      },
+      "flow_rate": {
+        "name": "Flow rate"
+      },
+      "circuit2_flow_temperature": {
+        "name": "Flow temperature circuit 2"
+      },
+      "circuit2_room_temperature": {
+        "name": "Room temperature circuit 2"
+      },
+      "outdoor_temperature": {
+        "name": "Outdoor temperature"
+      },
+      "water_pressure": {
+        "name": "Water pressure"
+      },
+      "suction_temperature": {
+        "name": "Suction gas temperature"
+      },
+      "discharge_temperature": {
+        "name": "Discharge gas temperature"
+      },
+      "refrigerant_high_pressure": {
+        "name": "Refrigerant high pressure"
+      },
+      "refrigerant_low_pressure": {
+        "name": "Refrigerant low pressure"
+      },
+      "compressor_frequency": {
+        "name": "Compressor frequency"
+      },
+      "operation_mode": {
+        "name": "Operating mode",
+        "state": {
+          "cool": "Cooling",
+          "auto": "Auto",
+          "heat": "Heating"
+        }
+      },
+      "control_method": {
+        "name": "Control method",
+        "state": {
+          "water_outlet": "Water outlet temperature",
+          "water_inlet": "Water inlet temperature",
+          "room_air": "Room temperature"
+        }
+      },
+      "target_temperature_circuit1": {
+        "name": "Target temperature circuit 1"
+      },
+      "auto_mode_offset_circuit1": {
+        "name": "Auto mode offset circuit 1"
+      },
+      "target_temperature_circuit2": {
+        "name": "Target temperature circuit 2"
+      },
+      "auto_mode_offset_circuit2": {
+        "name": "Auto mode offset circuit 2"
+      },
+      "dhw_target_temperature": {
+        "name": "Hot water target temperature"
+      },
+      "energy_state": {
+        "name": "Energy state"
+      },
+      "thermal_power": {
+        "name": "Thermal power"
+      },
+      "thermal_energy": {
+        "name": "Thermal energy"
+      },
+      "extracted_energy": {
+        "name": "Heat extracted"
+      },
+      "cop": {
+        "name": "COP"
+      }
+    }
+  },
+  "services": {
+    "read_register": {
+      "name": "Read register",
+      "description": "Reads one or more Modbus addresses directly from the heat pump and returns the raw values. Use it to check addresses on your device. Nothing is written.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Heat pump",
+          "description": "The heat pump to read from. Only needed if more than one is set up."
+        },
+        "register_type": {
+          "name": "Register type",
+          "description": "The Modbus table: coil, discrete input, holding register or input register."
+        },
+        "address": {
+          "name": "Address",
+          "description": "First address, counted from 0. Example: 3 for the water outlet temperature (number 30004 in the LG manual)."
+        },
+        "count": {
+          "name": "Count",
+          "description": "How many consecutive addresses are read, 1 to 32."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "unknown_profile": {
+      "message": "The device profile {profile} does not exist in this version of the integration. Remove the entry and set up the heat pump again."
+    },
+    "entry_not_loaded": {
+      "message": "No heat pump is loaded. Check under Settings > Devices & services whether the integration is set up and connected."
+    },
+    "entry_required": {
+      "message": "More than one heat pump is set up. Select the heat pump in the field 'Heat pump'."
+    },
+    "read_failed": {
+      "message": "The register could not be read: {error}"
+    }
+  }
+}

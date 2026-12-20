@@ -1,0 +1,61 @@
+"""Constants for the LG Therma V (Modbus) integration."""
+
+from __future__ import annotations
+
+from typing import Final
+
+DOMAIN: Final = "lg_therma_v"
+
+# Connection
+CONF_CONNECTION_TYPE: Final = "connection_type"
+CONF_SERIAL_PORT: Final = "serial_port"
+CONF_BAUDRATE: Final = "baudrate"
+CONF_SLAVE_ID: Final = "slave_id"
+CONF_PROFILE: Final = "profile"
+
+CONNECTION_TCP: Final = "tcp"
+CONNECTION_RTU_OVER_TCP: Final = "rtuovertcp"
+CONNECTION_SERIAL: Final = "serial"
+CONNECTION_TYPES: Final = (CONNECTION_TCP, CONNECTION_RTU_OVER_TCP, CONNECTION_SERIAL)
+
+DEFAULT_PORT: Final = 502
+DEFAULT_BAUDRATE: Final = 9600
+DEFAULT_SLAVE_ID: Final = 1
+MIN_SLAVE_ID: Final = 1
+MAX_SLAVE_ID: Final = 247
+
+# Options
+CONF_SCAN_INTERVAL: Final = "scan_interval"
+CONF_POWER_SENSOR: Final = "power_sensor"
+
+DEFAULT_SCAN_INTERVAL: Final = 30
+MIN_SCAN_INTERVAL: Final = 10
+MAX_SCAN_INTERVAL: Final = 120
+
+# Modbus timing. One request at a time, a short pause between two requests and
+# only one retry keep the load on the heat pump's bus low.
+REQUEST_TIMEOUT: Final = 5
+REQUEST_RETRIES: Final = 1
+REQUEST_PAUSE: Final = 0.15
+
+# Reconnect backoff: the poll interval doubles with every failed cycle.
+MAX_BACKOFF_INTERVAL: Final = 300
+
+# Thermal calculation
+SPECIFIC_HEAT_WATER: Final = 4.186  # kJ/(kg*K), water at about 1 kg/l
+# Below this electrical power no COP is calculated (standby consumption).
+MIN_POWER_FOR_COP: Final = 50.0  # W
+
+# Service
+SERVICE_READ_REGISTER: Final = "read_register"
+ATTR_CONFIG_ENTRY_ID: Final = "config_entry_id"
+ATTR_REGISTER_TYPE: Final = "register_type"
+ATTR_ADDRESS: Final = "address"
+ATTR_COUNT: Final = "count"
+MAX_READ_COUNT: Final = 32
+
+# Keys of calculated values
+KEY_THERMAL_POWER: Final = "thermal_power"
+KEY_THERMAL_ENERGY: Final = "thermal_energy"
+KEY_EXTRACTED_ENERGY: Final = "extracted_energy"
+KEY_COP: Final = "cop"

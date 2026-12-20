@@ -1,0 +1,126 @@
+# LG Therma V (Modbus) für Home Assistant
+
+[English version](README.md)
+
+Eine Home-Assistant-Integration, die eine LG-Therma-V-Luft-Wasser-Wärmepumpe über Modbus ausliest. Sie wurde für die Therma V R32 Monobloc HM121M U33 (12 kW, Baujahr 2021) mit Modbus RTU an der Außeneinheit entwickelt.
+
+**Diese Version liest nur.** Sie sendet nie einen Schreibbefehl an die Wärmepumpe. Schalten und Sollwerte sind für eine spätere Version geplant.
+
+Dies ist ein privates Hobbyprojekt. Es steht in keiner Verbindung zu LG Electronics.
+
+## Funktionen
+
+- Verbindung über ein RS-485-zu-LAN-Gateway im Modus **Modbus TCP** oder im transparenten Modus (**RTU über TCP**) oder über einen **seriellen** USB-RS-485-Adapter
+- Einrichtung vollständig in der Oberfläche, ohne YAML
+- Sensoren: Vor- und Rücklauftemperatur, Warmwasserspeicher, Raum- und Außentemperatur, Durchfluss, Wasserdruck, Verdichterfrequenz, Betriebszustand, Fehlercode
+- Binärsensoren: Wasserpumpe, Verdichter, Abtauung, Störung, Heizen/Kühlen eingeschaltet, Warmwasser eingeschaltet, leiser Betrieb
+- Die aktuellen Einstellungen der Wärmepumpe als reine Anzeige: Betriebsart, Regelart, Solltemperaturen, Sollwertverschiebung im Auto-Modus, Energiezustand
+- Berechnete Sensoren:
+  - **Wärmeleistung** in kW aus Durchfluss und Temperaturdifferenz
+  - **Wärmeenergie** in kWh, nutzbar im Energie-Dashboard
+  - **Entnommene Wärme** in kWh: die Wärme, die dem Wasser beim Abtauen oder Kühlen entzogen wird
+  - **Leistungszahl (COP)**, wenn Sie einen Sensor für die elektrische Leistung der Wärmepumpe auswählen
+- Schonende Abfrage: Alle Werte werden in fünf Blockanfragen gelesen, immer nur eine Anfrage gleichzeitig, alle 10 bis 120 Sekunden (Standard 30)
+- Nach einem Verbindungsfehler werden alle Entitäten „nicht verfügbar“, und die Integration verbindet sich mit wachsendem Abstand neu (bis 5 Minuten)
+- Diagnose mit einem Rohdaten-Dump aller gelesenen Register
+- Service `lg_therma_v.read_register`, um beliebige Adressen zum Testen zu lesen
+- Deutsch und Englisch
+
+## Voraussetzungen
+
+- Home Assistant 2026.12 oder neuer
+- Die Modbus-Schnittstelle der Wärmepumpe: RTU, 9600 Baud, 8 Datenbits, keine Parität, 1 Stoppbit, Slave-ID standardmäßig 1
+- Ein RS-485-zu-LAN-Gateway (zum Beispiel Waveshare RS485 TO POE ETH (B)) oder ein USB-RS-485-Adapter
+
+Einstellungen am Gateway: 9600 Baud, 8N1 und einer dieser Modi:
+
+| Modus des Gateways | Verbindungsart in der Integration | Port |
+|---|---|---|
+| Modbus TCP zu RTU | Modbus TCP | meist 502 |
+| Transparent (TCP-Server, ohne Protokollumsetzung) | RTU über TCP | der im Gateway eingestellte Port |
+
+Einige Quellen nennen DIP-Schalter auf der Platine der Wärmepumpe, die Modbus erst einschalten. Prüfen Sie das im Installationshandbuch Ihres Geräts.
+
+## Installation
+
+1. Öffnen Sie in Home Assistant den Marketplace (HACS) und fügen Sie `https://github.com/rolhan95/lg-therma-v-homeassistant` als benutzerdefiniertes Repository vom Typ „Integration“ hinzu.
+2. Installieren Sie „LG Therma V (Modbus)“ und starten Sie Home Assistant neu, falls Sie dazu aufgefordert werden.
+3. Wählen Sie unter **Einstellungen > Geräte & Dienste > Integration hinzufügen** den Eintrag „LG Therma V (Modbus)“.
+
+## Einrichtung
+
+1. Wählen Sie Verbindungsart, Slave-ID (1 bis 247), Geräteprofil und Abfrageintervall.
+2. Geben Sie Host und Port des Gateways ein oder den seriellen Anschluss und die Baudrate.
+3. Die Integration prüft die Verbindung, indem sie die Vorlauftemperatur liest (Input-Register 3).
+
+Die Verbindung ändern Sie später über **Neu konfigurieren**. Unter **Konfigurieren** stellen Sie das Abfrageintervall und den Leistungssensor für die Leistungszahl ein.
+
+## Berechnete Sensoren
+
+**Wärmeleistung** = Durchfluss [l/min] × (Vorlauf − Rücklauf) [K] × 4,186 / 60, in kW, mit Wasser bei ca. 1 kg/l. Während die Wärmepumpe abtaut, zeigt der Sensor „unbekannt“. So verfälschen Abtauphasen den Live-Wert nicht.
+
+**Wärmeenergie** summiert die Wärmeleistung, solange Wärme an das Wasser abgegeben wird. Der Zähler sinkt nie (`total_increasing`).
+
+**Entnommene Wärme** summiert die Energie, solange der Vorlauf kälter ist als der Rücklauf. Das ist beim Abtauen und im Kühlbetrieb der Fall. Netto-Wärme = Wärmeenergie − entnommene Wärme.
+
+Beide Zähler bleiben über Neustarts erhalten. Zeit ohne Daten, etwa bei einem Verbindungsausfall, wird nicht gezählt.
+
+**Leistungszahl (COP)** = Wärmeleistung / elektrische Leistung. Dafür ist ein Sensor nötig, der die elektrische Leistung der Wärmepumpe misst, denn die Wärmepumpe selbst liefert diesen Wert nicht. Beim Abtauen und unter 50 W wird keine Leistungszahl angezeigt.
+
+## Register am eigenen Gerät prüfen
+
+LG hat keine Registerliste veröffentlicht. Die Registertabelle dieser Integration stammt aus Community-Quellen und kann an Ihrem Gerät abweichen. So prüfen Sie sie:
+
+- **Diagnose**: Wählen Sie auf der Geräteseite „Diagnose herunterladen“. Die Datei listet jedes gelesene Register mit Rohwert, Wert mit Vorzeichen und umgerechnetem Wert.
+- **Service** `lg_therma_v.read_register`: liest eine beliebige Adresse, zum Beispiel
+
+  ```yaml
+  action: lg_therma_v.read_register
+  data:
+    register_type: input
+    address: 12
+    count: 1
+  ```
+
+Lehnt die Wärmepumpe eine Adresse ab, liest die Integration sie nicht mehr, die betroffene Entität wird „nicht verfügbar“, und die Adresse steht in der Diagnose.
+
+## Registertabelle des Profils „Therma V R32 Monobloc (2021)“
+
+Die Adressen zählen ab 0. Das LG-Handbuch zählt ab 1 mit führender Typziffer: Die Handbuchnummer 30013 ist Input-Register 12. Messwerte werden als Input-Register gelesen, Einstellungen als Holding-Register.
+
+| Typ | Adresse | Inhalt | Skalierung | Quellen |
+|---|---|---|---|---|
+| Coil | 0 / 1 / 2 | Heizen/Kühlen ein, Warmwasser ein, leiser Betrieb | – | einig |
+| Discrete | 1 / 3 / 4 / 13 | Wasserpumpe, Verdichter, Abtauung, Störung | – | einig |
+| Discrete | 0, 2, 5, 6, 7 | Durchfluss, externe Pumpe, Warmwasserbereitung, Speicherheizstab, leiser Betrieb aktiv | – | zwei Quellen, standardmäßig deaktiviert |
+| Input | 0 | Fehlercode | – | einig |
+| Input | 1 | Betriebszustand (0 Bereitschaft, 1 Kühlen, 2 Heizen) | – | Werte aus einer Quelle |
+| Input | 2 / 3 / 5 / 7 | Rücklauf, Vorlauf, Warmwasserspeicher, Raumtemperatur | 0,1 °C, mit Vorzeichen | einig |
+| Input | 8 | Durchfluss | 0,1 l/min | einig |
+| Input | 12 | Außentemperatur | 0,1 °C, mit Vorzeichen | einig |
+| Input | 13 | Wasserdruck | 0,1 bar | eine Quelle nennt 0,01 bar |
+| Input | 24 | Verdichterfrequenz | Hz | eine Quelle rechnet in U/min um |
+| Input | 4, 6, 9, 10 | Temperatur nach Heizstab, Solarkollektor, Kreis 2 | 0,1 °C | zwei Quellen, standardmäßig deaktiviert |
+| Input | 18, 19, 22, 23 | Sauggas, Heißgas, Hoch- und Niederdruck | 0,1 °C, 0,01 bar | Skalierung der Drücke aus einer Quelle, standardmäßig deaktiviert |
+| Input | 16, 17, 20, 21 | von jeder Quelle anders benannt | – | nur in der Diagnose |
+| Holding | 0 | Betriebsart (0 Kühlen, 3 Auto, 4 Heizen) | – | einig |
+| Holding | 1 | Regelart (0 Vorlauf, 1 Rücklauf, 2 Raumluft) | – | eine Quelle nennt Warmwasser-Soll |
+| Holding | 2 | Solltemperatur Kreis 1 | 0,1 °C | einig |
+| Holding | 4 | Sollwertverschiebung Auto Kreis 1 | K, mit Vorzeichen | zwei Quellen |
+| Holding | 8 | Warmwasser-Solltemperatur | 0,1 °C | drei Quellen |
+| Holding | 9 | Energiezustand | Rohwert | Wertetabelle unbekannt |
+
+Geräte mit dem externen LG-Modul PMBUSB00A nutzen andere Adressen und brauchen ein eigenes Profil.
+
+## Profil ergänzen oder ändern
+
+Die Registertabelle liegt in einer eigenen Datei: `custom_components/lg_therma_v/profiles/therma_v_r32_2021.py`. Für eine andere Baureihe kopieren Sie die Datei, passen die Tabellen an und tragen das Profil in `PROFILES` in `profiles/__init__.py` ein. Anderer Code muss nicht geändert werden. Pull Requests mit Profilen, die an einem echten Gerät geprüft wurden, sind willkommen.
+
+## Hinweise
+
+- Zu häufiges Abfragen soll bei manchen Geräten Kommunikationsfehler an der Kabelfernbedienung auslösen. Der Standard von 30 Sekunden ist ein vorsichtiger Wert.
+- Eine Temperatur von −64,9 °C oder weniger bedeutet, dass kein Fühler angeschlossen ist. Die Entität zeigt dann „unbekannt“.
+
+## Lizenz
+
+MIT, siehe [LICENSE](LICENSE).
