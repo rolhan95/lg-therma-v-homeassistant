@@ -147,6 +147,4 @@ The register map lives in its own file: `custom_components/lg_therma_v/profiles/
 
 ## License
 
-MIT License with the Commons Clause, see [LICENSE](LICENSE). You may use, change and share the integration free of charge. You may not sell it, and you may not sell a product or service whose value comes mainly from it.
-
-Versions 0.1.0 and 0.1.1 were published under the MIT License without this condition.
+MIT, see [LICENSE](LICENSE).
