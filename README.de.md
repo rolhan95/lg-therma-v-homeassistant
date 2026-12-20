@@ -147,6 +147,4 @@ Die Registertabelle liegt in einer eigenen Datei: `custom_components/lg_therma_v
 
 ## Lizenz
 
-MIT-Lizenz mit Commons Clause, siehe [LICENSE](LICENSE). Sie dürfen die Integration kostenlos nutzen, ändern und weitergeben. Sie dürfen sie nicht verkaufen, und auch kein Produkt und keine Dienstleistung, deren Wert im Wesentlichen auf ihr beruht.
-
-Die Versionen 0.1.0 und 0.1.1 wurden unter der MIT-Lizenz ohne diese Bedingung veröffentlicht.
+MIT, siehe [LICENSE](LICENSE).
