@@ -2,14 +2,23 @@
 
 from __future__ import annotations
 
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+import asyncio
+import logging
+
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import (
+    HomeAssistantError,
+    ServiceValidationError,
+    Unauthorized,
+)
 import pytest
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, MockUser
 import voluptuous as vol
 
 from custom_components.lg_therma_v.diagnostics import async_get_config_entry_diagnostics
 
+from .common import advance
 from .conftest import HOST, FakeHeatPump
 
 
@@ -77,13 +86,25 @@ async def test_diagnostics_raw_dump(
 
 
 async def test_diagnostics_lists_unsupported_registers(
-    hass: HomeAssistant, heat_pump: FakeHeatPump, config_entry: MockConfigEntry
+    hass: HomeAssistant,
+    heat_pump: FakeHeatPump,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
 ) -> None:
     """Addresses the device rejected are named in the dump."""
     heat_pump.illegal.update({("holding", 9), ("input", 24)})
     assert await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
     result = await async_get_config_entry_diagnostics(hass, config_entry)
+    # rejected, but still asked
+    assert result["poll"]["rejected"] == {"holding": [9], "input": [24]}
+    assert result["poll"]["unsupported"] == {}
+
+    await advance(hass, freezer, 30)
+    await advance(hass, freezer, 30)
+    result = await async_get_config_entry_diagnostics(hass, config_entry)
+    # rejected three times in a row: no longer read
+    assert result["poll"]["rejected"] == {}
     assert result["poll"]["unsupported"] == {"holding": [9], "input": [24]}
 
 
@@ -150,3 +171,114 @@ async def test_read_register_service_without_loaded_entry(
     with pytest.raises(ServiceValidationError):
         await _read(hass, register_type="input", address=3)
     assert heat_pump.reads == []
+
+
+async def test_read_register_service_is_for_administrators_only(
+    hass: HomeAssistant,
+    heat_pump: FakeHeatPump,
+    loaded_entry: MockConfigEntry,
+    hass_admin_user: MockUser,
+    hass_read_only_user: MockUser,
+) -> None:
+    """A user without admin rights cannot read registers of the heat pump."""
+    heat_pump.reads.clear()
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(
+            "lg_therma_v",
+            "read_register",
+            {"register_type": "holding", "address": 0, "count": 10},
+            blocking=True,
+            return_response=True,
+            context=Context(user_id=hass_read_only_user.id),
+        )
+    # nothing was sent to the heat pump
+    assert heat_pump.reads == []
+
+    result = await hass.services.async_call(
+        "lg_therma_v",
+        "read_register",
+        {"register_type": "input", "address": 3},
+        blocking=True,
+        return_response=True,
+        context=Context(user_id=hass_admin_user.id),
+    )
+    assert result["values"] == [352]
+
+
+async def test_read_register_service_runs_one_call_at_a_time(
+    hass: HomeAssistant, heat_pump: FakeHeatPump, loaded_entry: MockConfigEntry
+) -> None:
+    """A second call is refused instead of waiting in front of the polling."""
+    heat_pump.reads.clear()
+    heat_pump.gate = asyncio.Event()
+    first = hass.async_create_task(_read(hass, register_type="input", address=3))
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    assert heat_pump.in_flight == 1
+
+    for _ in range(20):
+        with pytest.raises(ServiceValidationError) as err:
+            await _read(hass, register_type="input", address=12)
+        assert err.value.translation_key == "read_busy"
+
+    heat_pump.gate.set()
+    assert (await first)["values"] == [352]
+    # only the first call reached the heat pump
+    assert heat_pump.reads == [("input", 3, 1, 1)]
+
+    # afterwards the service is free again, also after a failed call
+    heat_pump.illegal.add(("holding", 100))
+    with pytest.raises(HomeAssistantError):
+        await _read(hass, register_type="holding", address=100)
+    assert (await _read(hass, register_type="input", address=12))["values"] == [65486]
+
+
+async def test_errors_never_name_the_gateway(
+    hass: HomeAssistant,
+    heat_pump: FakeHeatPump,
+    loaded_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Neither the caller of a service nor the normal log sees the address."""
+    caplog.clear()
+
+    # the heat pump does not answer
+    heat_pump.respond = False
+    with pytest.raises(HomeAssistantError) as err:
+        await _read(hass, register_type="input", address=3)
+    assert err.value.translation_key == "read_failed"
+    assert HOST not in str(err.value)
+    assert HOST not in str(err.value.translation_placeholders)
+
+    # the gateway refuses the connection, with the address in the system error
+    heat_pump.connect_error = OSError(f"Connect call failed ('{HOST}', 502)")
+    with pytest.raises(HomeAssistantError) as err:
+        await _read(hass, register_type="input", address=3)
+    assert HOST not in str(err.value)
+    assert HOST not in str(err.value.translation_placeholders)
+    assert "502" not in str(err.value.translation_placeholders)
+
+    heat_pump.connect_error = None
+    heat_pump.connect_ok = False
+    with pytest.raises(HomeAssistantError) as err:
+        await _read(hass, register_type="input", address=3)
+    assert HOST not in str(err.value.translation_placeholders)
+
+    # a failed poll cycle is logged without the address as well
+    await advance(hass, freezer, 30)
+    assert not loaded_entry.runtime_data.last_update_success
+    messages = [
+        record.getMessage()
+        for record in caplog.records
+        if record.levelno >= logging.INFO
+        and record.name.startswith("custom_components.lg_therma_v")
+    ]
+    assert messages
+    assert all(HOST not in message for message in messages)
+    # the debug log still names it, for troubleshooting
+    assert any(
+        HOST in record.getMessage()
+        for record in caplog.records
+        if record.levelno == logging.DEBUG
+    )

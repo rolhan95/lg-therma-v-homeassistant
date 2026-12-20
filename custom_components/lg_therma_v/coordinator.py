@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -19,6 +20,7 @@ from homeassistant.util import dt as dt_util
 from .client import (
     ThermaVClient,
     ThermaVConnectionError,
+    ThermaVError,
     ThermaVRegisterError,
     ThermaVVerifyError,
     WritableAddresses,
@@ -32,7 +34,9 @@ from .const import (
     DEFAULT_SETPOINT_INTERVAL,
     DEFAULT_SETPOINT_MIN_CHANGE,
     DOMAIN,
+    DROP_AFTER_REJECTIONS,
     MAX_BACKOFF_INTERVAL,
+    REPROBE_INTERVAL,
     SPECIFIC_HEAT_WATER,
 )
 from .profiles import (
@@ -155,25 +159,6 @@ def thermal_power_kw(
     return flow_l_min * (outlet_c - inlet_c) * SPECIFIC_HEAT_WATER / 60
 
 
-def _contiguous_blocks(
-    register_type: RegisterType, addresses: list[int]
-) -> list[RegisterBlock]:
-    """Group sorted addresses into blocks without gaps."""
-    blocks: list[RegisterBlock] = []
-    start = previous = None
-    for address in addresses:
-        if start is None:
-            start = previous = address
-        elif address == previous + 1:
-            previous = address
-        else:
-            blocks.append(RegisterBlock(register_type, start, previous - start + 1))
-            start = previous = address
-    if start is not None and previous is not None:
-        blocks.append(RegisterBlock(register_type, start, previous - start + 1))
-    return blocks
-
-
 class ThermaVCoordinator(DataUpdateCoordinator[ThermaVData]):
     """Polls all register blocks of the profile, one request at a time."""
 
@@ -203,8 +188,18 @@ class ThermaVCoordinator(DataUpdateCoordinator[ThermaVData]):
         self._sensor_defs = {sensor.key: sensor for sensor in profile.sensors}
         self._base_interval = scan_interval
         self._plan: list[RegisterBlock] = list(profile.blocks)
+        # addresses that are no longer read: rejected in several cycles in a row
         self.unsupported: dict[RegisterType, set[int]] = {}
+        # addresses the heat pump rejected lately: number of cycles in a row
+        self._rejections: dict[tuple[RegisterType, int], int] = {}
+        # largest request the heat pump accepts, per block of the profile
+        self._max_block_count: dict[RegisterBlock, int] = {}
+        self._next_reprobe: datetime | None = None
         self.consecutive_failures = 0
+        # one write at a time per set point register (number and climate)
+        self._setpoint_locks: dict[int, asyncio.Lock] = {}
+        # the read_register service runs one call at a time
+        self.service_read_active = False
         # energy integration
         self._heat_energy = 0.0
         self._extracted_energy = 0.0
@@ -217,6 +212,14 @@ class ThermaVCoordinator(DataUpdateCoordinator[ThermaVData]):
     def plan(self) -> list[RegisterBlock]:
         """Return the blocks that are read in every cycle."""
         return list(self._plan)
+
+    @property
+    def rejected(self) -> dict[RegisterType, set[int]]:
+        """Return the addresses rejected lately that are still being read."""
+        result: dict[RegisterType, set[int]] = {}
+        for register_type, address in self._rejections:
+            result.setdefault(register_type, set()).add(address)
+        return result
 
     async def _async_update_data(self) -> ThermaVData:
         try:
@@ -251,6 +254,8 @@ class ThermaVCoordinator(DataUpdateCoordinator[ThermaVData]):
 
     async def _read_all(self) -> RawData:
         raw: RawData = {register_type: {} for register_type in RegisterType}
+        rejected: set[tuple[RegisterType, int]] = set()
+        oversized: list[RegisterBlock] = []
         for block in list(self._plan):
             try:
                 values = await self.client.async_read(
@@ -259,48 +264,183 @@ class ThermaVCoordinator(DataUpdateCoordinator[ThermaVData]):
             except ThermaVRegisterError as err:
                 if not err.unsupported:
                     raise
-                raw[block.register_type].update(await self._probe_block(block))
+                if block.count == 1:
+                    rejected.add((block.register_type, block.start))
+                    continue
+                answered, block_rejected = await self._probe_block(block)
+                raw[block.register_type].update(answered)
+                rejected.update(block_rejected)
+                if not block_rejected:
+                    oversized.append(block)
                 continue
             raw[block.register_type].update(
                 {block.start + offset: value for offset, value in enumerate(values)}
             )
+        if not any(raw.values()):
+            # Not a single value: a temporary failure. The plan stays as it is,
+            # so one bad cycle can never empty it.
+            return raw
+        self._update_plan(rejected, oversized)
+        await self._reprobe_dropped(raw)
         return raw
 
-    async def _probe_block(self, block: RegisterBlock) -> dict[int, int]:
-        """Find out which addresses of a rejected block the device supports.
+    async def _probe_block(
+        self, block: RegisterBlock
+    ) -> tuple[dict[int, int], set[tuple[RegisterType, int]]]:
+        """Read every address of a rejected block on its own.
 
-        Runs once per rejected block. Afterwards only the supported addresses
-        are read, again grouped into contiguous blocks.
+        Returns the values of the addresses that answered and the addresses
+        the heat pump rejected.
         """
-        result: dict[int, int] = {}
-        rejected: list[int] = []
-        if block.count == 1:
-            rejected.append(block.start)
-        else:
-            for address in range(block.start, block.start + block.count):
-                try:
-                    values = await self.client.async_read(
-                        block.register_type, address, 1
-                    )
-                except ThermaVRegisterError as err:
-                    if not err.unsupported:
-                        raise
-                    rejected.append(address)
-                else:
-                    result[address] = values[0]
+        answered: dict[int, int] = {}
+        rejected: set[tuple[RegisterType, int]] = set()
+        for address in range(block.start, block.start + block.count):
+            try:
+                values = await self.client.async_read(block.register_type, address, 1)
+            except ThermaVRegisterError as err:
+                if not err.unsupported:
+                    raise
+                rejected.add((block.register_type, address))
+            else:
+                answered[address] = values[0]
+        return answered, rejected
 
-        self.unsupported.setdefault(block.register_type, set()).update(rejected)
-        index = self._plan.index(block)
-        self._plan[index : index + 1] = _contiguous_blocks(
-            block.register_type, sorted(result)
+    def _update_plan(
+        self,
+        rejected: set[tuple[RegisterType, int]],
+        oversized: list[RegisterBlock],
+    ) -> None:
+        """Adapt the plan to what the heat pump answered in this cycle.
+
+        A rejected address is read on its own in the next cycles. Only after
+        DROP_AFTER_REJECTIONS rejections in a row it is taken out of the plan;
+        an answer in between puts it back into its block. A single reply (or a
+        forged one on the unencrypted link) therefore changes nothing for good.
+        """
+        changed = False
+        for block in oversized:
+            # Every address answers, but not in one request: halve the block.
+            profile_block = self._profile_block(block)
+            self._max_block_count[profile_block] = max(1, block.count // 2)
+            changed = True
+            _LOGGER.warning(
+                "The heat pump rejected %s %s-%s as one request although every "
+                "address answers; the block is read in smaller parts",
+                block.register_type.value,
+                block.start,
+                block.start + block.count - 1,
+            )
+
+        for key in [key for key in self._rejections if key not in rejected]:
+            # was read on its own in this cycle and answered
+            del self._rejections[key]
+            changed = True
+
+        dropped: dict[RegisterType, list[int]] = {}
+        for key in rejected:
+            count = self._rejections.get(key, 0) + 1
+            if count >= DROP_AFTER_REJECTIONS:
+                self._rejections.pop(key, None)
+                self.unsupported.setdefault(key[0], set()).add(key[1])
+                dropped.setdefault(key[0], []).append(key[1])
+                changed = True
+            else:
+                changed = changed or key not in self._rejections
+                self._rejections[key] = count
+
+        for register_type, addresses in dropped.items():
+            _LOGGER.warning(
+                "The heat pump rejected %s register(s) %s in %s cycles in a row; "
+                "they are only tried again every %s minutes. Entities that "
+                "depend on them stay unavailable until they answer",
+                register_type.value,
+                ", ".join(str(address) for address in sorted(addresses)),
+                DROP_AFTER_REJECTIONS,
+                REPROBE_INTERVAL // 60,
+            )
+        if dropped and self._next_reprobe is None:
+            self._next_reprobe = dt_util.utcnow() + timedelta(seconds=REPROBE_INTERVAL)
+        if changed:
+            self._rebuild_plan()
+
+    def _profile_block(self, block: RegisterBlock) -> RegisterBlock:
+        """Return the block of the profile a block of the plan belongs to."""
+        for candidate in self.profile.blocks:
+            if (
+                candidate.register_type is block.register_type
+                and candidate.start <= block.start < candidate.start + candidate.count
+            ):
+                return candidate
+        raise ValueError(f"{block} is not part of the profile")
+
+    def _rebuild_plan(self) -> None:
+        """Build the plan from the profile and what is known about the device."""
+        plan: list[RegisterBlock] = []
+        for block in self.profile.blocks:
+            register_type = block.register_type
+            limit = self._max_block_count.get(block, block.count)
+            dropped = self.unsupported.get(register_type, set())
+            run: list[int] = []
+
+            def flush(
+                run: list[int] = run,
+                register_type: RegisterType = register_type,
+                limit: int = limit,
+            ) -> None:
+                for index in range(0, len(run), limit):
+                    part = run[index : index + limit]
+                    plan.append(RegisterBlock(register_type, part[0], len(part)))
+                run.clear()
+
+            for address in range(block.start, block.start + block.count):
+                if address in dropped:
+                    flush()
+                elif (register_type, address) in self._rejections:
+                    flush()
+                    plan.append(RegisterBlock(register_type, address, 1))
+                else:
+                    run.append(address)
+            flush()
+        self._plan = plan
+
+    async def _reprobe_dropped(self, raw: RawData) -> None:
+        """Try the addresses that are no longer read once in a while.
+
+        An address that answers again goes back into the plan. So an address
+        is never lost until the next reload, whatever made the heat pump (or
+        somebody on the link) reject it.
+        """
+        if self._next_reprobe is None or dt_util.utcnow() < self._next_reprobe:
+            return
+        restored = False
+        try:
+            for register_type, addresses in self.unsupported.items():
+                for address in sorted(addresses):
+                    try:
+                        values = await self.client.async_read(register_type, address, 1)
+                    except ThermaVRegisterError as err:
+                        if not err.unsupported:
+                            raise
+                        continue
+                    addresses.discard(address)
+                    raw[register_type][address] = values[0]
+                    restored = True
+        except ThermaVError as err:
+            # The cycle itself has its values; the check is repeated next time.
+            _LOGGER.debug("Checking the rejected registers again failed: %s", err)
+        self.unsupported = {
+            register_type: addresses
+            for register_type, addresses in self.unsupported.items()
+            if addresses
+        }
+        self._next_reprobe = (
+            dt_util.utcnow() + timedelta(seconds=REPROBE_INTERVAL)
+            if self.unsupported
+            else None
         )
-        _LOGGER.warning(
-            "The heat pump rejected %s register(s) %s; they are no longer read. "
-            "Entities that depend on them stay unavailable",
-            block.register_type.value,
-            ", ".join(str(address) for address in rejected),
-        )
-        return result
+        if restored:
+            self._rebuild_plan()
+            _LOGGER.info("Registers the heat pump rejected before answer again")
 
     def _build_data(self, raw: RawData) -> ThermaVData:
         profile = self.profile
@@ -418,7 +558,17 @@ class ThermaVCoordinator(DataUpdateCoordinator[ThermaVData]):
         """Write a set point if limits, minimum change and write lock allow it.
 
         Does nothing if the heat pump already has this value.
+
+        The checks and the write are one step per register: a second call for
+        the same register (the number and the climate entity share it) waits
+        until the first one is done and is then checked against its result.
         """
+        lock = self._setpoint_locks.setdefault(definition.address, asyncio.Lock())
+        async with lock:
+            await self._async_write_number(definition, value)
+
+    async def _async_write_number(self, definition: NumberDef, value: float) -> None:
+        """Check and write a set point. The caller holds the register lock."""
         sensor = self._sensor_defs[definition.key]
         minimum, maximum = self.number_limits(definition)
         if not minimum <= value <= maximum:

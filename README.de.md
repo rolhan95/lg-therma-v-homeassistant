@@ -96,7 +96,7 @@ Beide Zähler bleiben über Neustarts erhalten. Zeit ohne Daten, etwa bei einem 
 LG hat keine Registerliste veröffentlicht. Die Registertabelle dieser Integration stammt aus Community-Quellen und kann an Ihrem Gerät abweichen. So prüfen Sie sie:
 
 - **Diagnose**: Wählen Sie auf der Geräteseite „Diagnose herunterladen“. Die Datei listet jedes gelesene Register mit Rohwert, Wert mit Vorzeichen und umgerechnetem Wert.
-- **Service** `lg_therma_v.read_register`: liest eine beliebige Adresse, zum Beispiel
+- **Service** `lg_therma_v.read_register`: liest eine beliebige Adresse. Er steht Administratoren sowie Automationen und Skripten zur Verfügung, und es läuft immer nur ein Aufruf gleichzeitig. Zum Beispiel
 
   ```yaml
   action: lg_therma_v.read_register
@@ -106,7 +106,7 @@ LG hat keine Registerliste veröffentlicht. Die Registertabelle dieser Integrati
     count: 1
   ```
 
-Lehnt die Wärmepumpe eine Adresse ab, liest die Integration sie nicht mehr, die betroffene Entität wird „nicht verfügbar“, und die Adresse steht in der Diagnose.
+Lehnt die Wärmepumpe eine Adresse in drei Abfragezyklen hintereinander ab, liest die Integration sie nicht mehr, die betroffene Entität wird „nicht verfügbar“, und die Adresse steht in der Diagnose. Einmal pro Stunde versucht die Integration eine solche Adresse erneut und liest sie wieder, sobald sie antwortet.
 
 ## Registertabelle des Profils „Therma V R32 Monobloc (2021)“
 

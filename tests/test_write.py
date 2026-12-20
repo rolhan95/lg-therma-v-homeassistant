@@ -12,7 +12,7 @@ from homeassistant.helpers import entity_registry as er, issue_registry as ir
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.lg_therma_v.client import ThermaVClient
+from custom_components.lg_therma_v.client import ThermaVClient, ThermaVClosedError
 from custom_components.lg_therma_v.const import (
     CONF_ALLOW_WRITE,
     CONF_CLIMATE,
@@ -702,3 +702,162 @@ async def test_write_and_poll_never_overlap(
     )
     assert heat_pump.max_in_flight == 1
     assert heat_pump.writes == [("coil", 2, 1, 1), ("coil", 1, 0, 1)]
+
+
+async def _let_tasks_run() -> None:
+    """Give tasks that were just created the chance to run as far as they can."""
+    for _ in range(50):
+        await asyncio.sleep(0)
+
+
+async def _wait_until_on_the_bus(heat_pump: FakeHeatPump) -> None:
+    """Wait until one request is held at the gate of the fake heat pump."""
+    for _ in range(1000):
+        if heat_pump.in_flight:
+            break
+        await asyncio.sleep(0)
+    if not heat_pump.in_flight:
+        # never leave tasks behind that wait at the gate
+        heat_pump.gate.set()
+    assert heat_pump.in_flight == 1
+
+
+async def test_number_and_climate_cannot_both_write_the_set_point(
+    hass: HomeAssistant, heat_pump: FakeHeatPump, loaded_entry: MockConfigEntry
+) -> None:
+    """Two calls at the same moment are one write: the lock is per register."""
+    await _set_options(hass, loaded_entry, CLIMATE)
+    heat_pump.gate = asyncio.Event()
+    number = hass.async_create_task(_set_number(hass, loaded_entry, TARGET, 45))
+    await _wait_until_on_the_bus(heat_pump)
+    climate = hass.async_create_task(
+        hass.services.async_call(
+            "climate",
+            "set_temperature",
+            {
+                "entity_id": entity_id(hass, loaded_entry, "climate", "circuit1"),
+                "temperature": 43,
+            },
+            blocking=True,
+        )
+    )
+    await _let_tasks_run()
+    # the first write is on the bus, the second call waits for it
+    in_flight = heat_pump.in_flight
+
+    heat_pump.gate.set()
+    results = await asyncio.gather(number, climate, return_exceptions=True)
+    assert in_flight == 1
+    assert results[0] is None
+    assert isinstance(results[1], ServiceValidationError)
+    assert results[1].translation_key == "setpoint_locked"
+    assert heat_pump.writes == [("holding", 2, 450, 1)]
+    assert heat_pump.registers["holding"][2] == 450
+
+
+async def test_second_call_is_checked_against_the_result_of_the_first(
+    hass: HomeAssistant, heat_pump: FakeHeatPump, loaded_entry: MockConfigEntry
+) -> None:
+    """The minimum change is compared with the value that was just written."""
+    await _set_options(hass, loaded_entry, {**SETPOINTS, CONF_SETPOINT_INTERVAL: 1})
+    coordinator = loaded_entry.runtime_data
+    definition = next(d for d in coordinator.profile.numbers if d.key == TARGET)
+    heat_pump.gate = asyncio.Event()
+    first = hass.async_create_task(coordinator.async_write_number(definition, 45))
+    await _wait_until_on_the_bus(heat_pump)
+    second = hass.async_create_task(coordinator.async_write_number(definition, 45.5))
+    third = hass.async_create_task(coordinator.async_write_number(definition, 45))
+    await _let_tasks_run()
+    heat_pump.gate.set()
+    results = await asyncio.gather(first, second, third, return_exceptions=True)
+    assert results[0] is None
+    # 45.5 is only 0.5 K away from the 45 that is now set
+    assert isinstance(results[1], ServiceValidationError)
+    assert results[1].translation_key == "setpoint_change_too_small"
+    # the same value again is simply nothing to do
+    assert results[2] is None
+    assert heat_pump.writes == [("holding", 2, 450, 1)]
+
+
+async def test_closed_client_never_connects_again(heat_pump: FakeHeatPump) -> None:
+    """After closing, reads and writes fail instead of opening a connection."""
+    client = ThermaVClient(SETTINGS, writable=frozenset({(RegisterType.COIL, 0)}))
+    assert await client.async_read(RegisterType.INPUT, 3) == [352]
+    await client.async_close()
+    heat_pump.reads.clear()
+
+    with pytest.raises(ThermaVClosedError):
+        await client.async_read(RegisterType.INPUT, 3)
+    with pytest.raises(ThermaVClosedError):
+        await client.async_write(RegisterType.COIL, 0, 0)
+    assert heat_pump.reads == []
+    assert heat_pump.writes == []
+    assert len(heat_pump.clients) == 1
+    assert heat_pump.clients[0].closed
+    # closing twice is harmless
+    await client.async_close()
+
+
+async def test_requests_waiting_for_a_closed_client_are_not_sent(
+    hass: HomeAssistant, heat_pump: FakeHeatPump
+) -> None:
+    """Only the request on the bus finishes; everything queued is dropped."""
+    client = ThermaVClient(SETTINGS, writable=frozenset({(RegisterType.COIL, 0)}))
+    heat_pump.gate = asyncio.Event()
+    in_flight = hass.async_create_task(client.async_write(RegisterType.COIL, 0, 0))
+    await _wait_until_on_the_bus(heat_pump)
+    queued_write = hass.async_create_task(client.async_write(RegisterType.COIL, 0, 1))
+    queued_read = hass.async_create_task(client.async_read(RegisterType.INPUT, 3))
+    await _let_tasks_run()
+    closing = hass.async_create_task(client.async_close())
+    await _let_tasks_run()
+
+    heat_pump.gate.set()
+    results = await asyncio.gather(
+        in_flight, queued_write, queued_read, closing, return_exceptions=True
+    )
+    assert results[0] is None
+    assert isinstance(results[1], ThermaVClosedError)
+    assert isinstance(results[2], ThermaVClosedError)
+    assert heat_pump.writes == [("coil", 0, 0, 1)]
+    assert heat_pump.registers["coil"][0] == 0
+    assert len(heat_pump.clients) == 1
+    assert heat_pump.clients[0].closed
+
+
+async def test_queued_switch_calls_stop_when_write_access_is_switched_off(
+    hass: HomeAssistant, heat_pump: FakeHeatPump, loaded_entry: MockConfigEntry
+) -> None:
+    """Calls that were waiting do not write after write access was revoked."""
+    await _set_options(hass, loaded_entry, SWITCHES)
+    switch = entity_id(hass, loaded_entry, "switch", "heating_cooling_enabled")
+    heat_pump.gate = asyncio.Event()
+    calls = [
+        hass.async_create_task(
+            hass.services.async_call(
+                "switch", "toggle", {"entity_id": switch}, blocking=True
+            )
+        )
+        for _ in range(6)
+    ]
+    await _wait_until_on_the_bus(heat_pump)
+
+    # the administrator switches write access off while calls are waiting
+    hass.config_entries.async_update_entry(
+        loaded_entry, options={CONF_SCAN_INTERVAL: 30}
+    )
+    reload = hass.async_create_task(
+        hass.config_entries.async_reload(loaded_entry.entry_id)
+    )
+    await _let_tasks_run()
+    heat_pump.gate.set()
+    await reload
+    await asyncio.gather(*calls, return_exceptions=True)
+    await hass.async_block_till_done()
+
+    # only the write that was already on the bus was sent
+    assert heat_pump.writes == [("coil", 0, 0, 1)]
+    assert loaded_entry.runtime_data.client.writable == frozenset()
+    # one connection is open: the one of the reloaded entry
+    assert [client.closed for client in heat_pump.clients].count(False) == 1
+    assert not heat_pump.clients[-1].closed
