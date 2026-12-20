@@ -3,6 +3,7 @@ pytest-homeassistant==2026.12.3
 pytest-cov==7.1.0
 ruff==0.17.8
 
-# Runtime requirement of the integration (same pin as Home Assistant core)
+# Runtime requirement of the integration, in the version Home Assistant core
+# 2026.12.3 pins for its own modbus integration. pyserial (for the serial
+# connection type) is a dependency of Home Assistant itself.
 pymodbus==3.13.1
-pyserial==3.5
