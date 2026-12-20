@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
+from homeassistant.components.number import NumberDeviceClass
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.const import EntityCategory
 
@@ -75,6 +76,87 @@ class BinarySensorDef:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class SwitchDef:
+    """A coil that can be switched.
+
+    ``key`` must be the key of the binary sensor that reads the same coil.
+    With write access the switch replaces that binary sensor.
+    """
+
+    key: str
+    address: int
+    entity_category: EntityCategory | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ConditionalLimits:
+    """Other limits of a set point while another value has a certain state."""
+
+    key: str
+    value: str
+    min_value: float
+    max_value: float
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class NumberDef:
+    """A set point in a holding register that can be written.
+
+    ``key`` must be the key of the sensor that reads the same register; the
+    scale and the sign are taken from that sensor. With write access for set
+    points the number replaces that sensor. The limits are fixed: values
+    outside of them are never sent to the heat pump.
+    """
+
+    key: str
+    address: int
+    min_value: float
+    max_value: float
+    step: float
+    unit: str | None = None
+    device_class: NumberDeviceClass | None = None
+    conditional_limits: tuple[ConditionalLimits, ...] = ()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SelectDef:
+    """A holding register with a fixed set of values that can be written.
+
+    ``key`` must be the key of the enum sensor that reads the same register.
+    """
+
+    key: str
+    address: int
+    # option key -> raw value that is written
+    options: dict[str, int]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ClimateDef:
+    """A heating circuit shown as a climate entity.
+
+    It is built from other definitions of the profile: the switch that turns
+    heating/cooling on, the select with the operating mode and the number
+    with the target temperature.
+    """
+
+    key: str
+    power_switch_key: str
+    mode_select_key: str
+    target_number_key: str
+    # select option -> HVAC mode ("heat", "cool", "auto")
+    hvac_modes: dict[str, str]
+    # sensor with the control method and, per state, the current temperature
+    control_method_key: str
+    current_temperature_keys: dict[str, str]
+    default_current_temperature_key: str
+    # enum sensor with the operating state and its states
+    operation_state_key: str
+    heating_state: str
+    cooling_state: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Profile:
     """Register map of one model series."""
 
@@ -91,4 +173,9 @@ class Profile:
     outlet_temperature_key: str
     flow_rate_key: str  # value in l/min
     defrost_key: str
+    # writable registers; only used if write access is allowed
+    switches: tuple[SwitchDef, ...] = ()
+    numbers: tuple[NumberDef, ...] = ()
+    selects: tuple[SelectDef, ...] = ()
+    climates: tuple[ClimateDef, ...] = ()
     notes: tuple[str, ...] = field(default=())

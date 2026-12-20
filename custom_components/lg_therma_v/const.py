@@ -28,9 +28,28 @@ MAX_SLAVE_ID: Final = 247
 CONF_SCAN_INTERVAL: Final = "scan_interval"
 CONF_POWER_SENSOR: Final = "power_sensor"
 
+CONF_ALLOW_WRITE: Final = "allow_write"
+CONF_EXPERIMENTAL_SETPOINTS: Final = "experimental_setpoints"
+CONF_CLIMATE: Final = "climate"
+CONF_SETPOINT_INTERVAL: Final = "setpoint_interval"
+CONF_SETPOINT_MIN_CHANGE: Final = "setpoint_min_change"
+
 DEFAULT_SCAN_INTERVAL: Final = 30
 MIN_SCAN_INTERVAL: Final = 10
 MAX_SCAN_INTERVAL: Final = 120
+
+# A set point is written at most once per interval and only if it changes by
+# at least the minimum change. Both protect the heat pump from frequent writes.
+DEFAULT_SETPOINT_INTERVAL: Final = 15  # minutes
+MIN_SETPOINT_INTERVAL: Final = 1
+MAX_SETPOINT_INTERVAL: Final = 240
+DEFAULT_SETPOINT_MIN_CHANGE: Final = 1.0  # K
+MIN_SETPOINT_MIN_CHANGE: Final = 0.5
+MAX_SETPOINT_MIN_CHANGE: Final = 5.0
+
+# After a write the value is read back: once after the first delay and, if it
+# still differs, once more after the second delay (seconds).
+VERIFY_DELAYS: Final = (0.3, 1.0)
 
 # Modbus timing. One request at a time, a short pause between two requests and
 # only one retry keep the load on the heat pump's bus low.

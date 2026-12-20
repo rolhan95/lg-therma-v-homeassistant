@@ -16,14 +16,12 @@ from homeassistant.const import (
     UnitOfPower,
 )
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import StateType
 from homeassistant.util.unit_conversion import PowerConverter
 
 from .const import (
     CONF_POWER_SENSOR,
-    DOMAIN,
     KEY_COP,
     KEY_EXTRACTED_ENERGY,
     KEY_THERMAL_ENERGY,
@@ -31,7 +29,7 @@ from .const import (
     MIN_POWER_FOR_COP,
 )
 from .coordinator import ThermaVConfigEntry, ThermaVCoordinator
-from .entity import ThermaVEntity, ThermaVRegisterEntity
+from .entity import ThermaVEntity, ThermaVRegisterEntity, async_remove_entities
 from .profiles import SensorDef
 
 PARALLEL_UPDATES = 0
@@ -44,9 +42,14 @@ async def async_setup_entry(
 ) -> None:
     """Create the sensors of the profile and the calculated sensors."""
     coordinator = entry.runtime_data
+    # Set points and the operating mode that can be written are shown as
+    # number and select entities instead.
+    replaced = coordinator.number_keys | coordinator.select_keys
+    async_remove_entities(hass, entry, "sensor", replaced)
     entities: list[SensorEntity] = [
         ThermaVSensor(coordinator, definition)
         for definition in coordinator.profile.sensors
+        if definition.key not in replaced
     ]
     entities.append(ThermalPowerSensor(coordinator))
     entities.append(EnergySensor(coordinator, KEY_THERMAL_ENERGY))
@@ -55,11 +58,7 @@ async def async_setup_entry(
         entities.append(CopSensor(coordinator, power_sensor))
     else:
         # The power sensor was removed from the options: remove the COP entity.
-        registry = er.async_get(hass)
-        if entity_id := registry.async_get_entity_id(
-            "sensor", DOMAIN, f"{entry.entry_id}_{KEY_COP}"
-        ):
-            registry.async_remove(entity_id)
+        async_remove_entities(hass, entry, "sensor", [KEY_COP])
     async_add_entities(entities)
 
 

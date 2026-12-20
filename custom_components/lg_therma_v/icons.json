@@ -1,25 +1,76 @@
 {
   "entity": {
     "binary_sensor": {
-      "heating_cooling_enabled": { "default": "mdi:heat-pump-outline" },
-      "dhw_enabled": { "default": "mdi:water-boiler" },
-      "silent_mode": { "default": "mdi:volume-off" },
-      "silent_mode_status": { "default": "mdi:volume-off" },
-      "water_flow_status": { "default": "mdi:waves-arrow-right" },
-      "defrost": { "default": "mdi:snowflake-melt" }
+      "heating_cooling_enabled": {
+        "default": "mdi:heat-pump-outline"
+      },
+      "dhw_enabled": {
+        "default": "mdi:water-boiler"
+      },
+      "silent_mode": {
+        "default": "mdi:volume-off"
+      },
+      "silent_mode_status": {
+        "default": "mdi:volume-off"
+      },
+      "water_flow_status": {
+        "default": "mdi:waves-arrow-right"
+      },
+      "defrost": {
+        "default": "mdi:snowflake-melt"
+      }
     },
     "sensor": {
-      "error_code": { "default": "mdi:alert-circle-outline" },
-      "operation_state": { "default": "mdi:heat-pump-outline" },
-      "operation_mode": { "default": "mdi:thermostat" },
-      "control_method": { "default": "mdi:tune-variant" },
-      "auto_mode_offset_circuit1": { "default": "mdi:plus-minus-variant" },
-      "auto_mode_offset_circuit2": { "default": "mdi:plus-minus-variant" },
-      "energy_state": { "default": "mdi:transmission-tower" },
-      "cop": { "default": "mdi:gauge" }
+      "error_code": {
+        "default": "mdi:alert-circle-outline"
+      },
+      "operation_state": {
+        "default": "mdi:heat-pump-outline"
+      },
+      "operation_mode": {
+        "default": "mdi:thermostat"
+      },
+      "control_method": {
+        "default": "mdi:tune-variant"
+      },
+      "auto_mode_offset_circuit1": {
+        "default": "mdi:plus-minus-variant"
+      },
+      "auto_mode_offset_circuit2": {
+        "default": "mdi:plus-minus-variant"
+      },
+      "energy_state": {
+        "default": "mdi:transmission-tower"
+      },
+      "cop": {
+        "default": "mdi:gauge"
+      }
+    },
+    "switch": {
+      "heating_cooling_enabled": {
+        "default": "mdi:heat-pump-outline"
+      },
+      "dhw_enabled": {
+        "default": "mdi:water-boiler"
+      },
+      "silent_mode": {
+        "default": "mdi:volume-off"
+      }
+    },
+    "number": {
+      "auto_mode_offset_circuit1": {
+        "default": "mdi:plus-minus-variant"
+      }
+    },
+    "select": {
+      "operation_mode": {
+        "default": "mdi:thermostat"
+      }
     }
   },
   "services": {
-    "read_register": { "service": "mdi:database-search-outline" }
+    "read_register": {
+      "service": "mdi:database-search-outline"
+    }
   }
 }

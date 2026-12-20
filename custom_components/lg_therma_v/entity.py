@@ -2,11 +2,33 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
-from .coordinator import ThermaVCoordinator
+from .coordinator import ThermaVConfigEntry, ThermaVCoordinator
+
+
+@callback
+def async_remove_entities(
+    hass: HomeAssistant, entry: ThermaVConfigEntry, platform: str, keys: Iterable[str]
+) -> None:
+    """Remove entities of one platform that are no longer provided.
+
+    A value is shown by exactly one entity: with write access a coil is a
+    switch instead of a binary sensor and a set point is a number instead of
+    a sensor. When the options change, the entity of the other kind goes away.
+    """
+    registry = er.async_get(hass)
+    for key in keys:
+        if entity_id := registry.async_get_entity_id(
+            platform, DOMAIN, f"{entry.entry_id}_{key}"
+        ):
+            registry.async_remove(entity_id)
 
 
 class ThermaVEntity(CoordinatorEntity[ThermaVCoordinator]):

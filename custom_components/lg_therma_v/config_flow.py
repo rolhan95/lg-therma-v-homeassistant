@@ -23,12 +23,17 @@ from .client import (
     ThermaVRegisterError,
 )
 from .const import (
+    CONF_ALLOW_WRITE,
     CONF_BAUDRATE,
+    CONF_CLIMATE,
     CONF_CONNECTION_TYPE,
+    CONF_EXPERIMENTAL_SETPOINTS,
     CONF_POWER_SENSOR,
     CONF_PROFILE,
     CONF_SCAN_INTERVAL,
     CONF_SERIAL_PORT,
+    CONF_SETPOINT_INTERVAL,
+    CONF_SETPOINT_MIN_CHANGE,
     CONF_SLAVE_ID,
     CONNECTION_SERIAL,
     CONNECTION_TCP,
@@ -36,11 +41,17 @@ from .const import (
     DEFAULT_BAUDRATE,
     DEFAULT_PORT,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_SETPOINT_INTERVAL,
+    DEFAULT_SETPOINT_MIN_CHANGE,
     DEFAULT_SLAVE_ID,
     DOMAIN,
     MAX_SCAN_INTERVAL,
+    MAX_SETPOINT_INTERVAL,
+    MAX_SETPOINT_MIN_CHANGE,
     MAX_SLAVE_ID,
     MIN_SCAN_INTERVAL,
+    MIN_SETPOINT_INTERVAL,
+    MIN_SETPOINT_MIN_CHANGE,
     MIN_SLAVE_ID,
 )
 from .coordinator import ThermaVConfigEntry
@@ -91,6 +102,7 @@ class ThermaVConfigFlow(ConfigFlow, domain=DOMAIN):
         """Initialize the flow."""
         self._data: dict[str, Any] = {}
         self._scan_interval = DEFAULT_SCAN_INTERVAL
+        self._allow_write = False
 
     @staticmethod
     @callback
@@ -117,7 +129,7 @@ class ThermaVConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Ask for connection type, slave ID, profile and poll interval."""
+        """Ask for connection type, slave ID, profile, interval and write access."""
         if user_input is not None:
             self._data = {
                 CONF_CONNECTION_TYPE: user_input[CONF_CONNECTION_TYPE],
@@ -126,6 +138,7 @@ class ThermaVConfigFlow(ConfigFlow, domain=DOMAIN):
             }
             if CONF_SCAN_INTERVAL in user_input:
                 self._scan_interval = int(user_input[CONF_SCAN_INTERVAL])
+            self._allow_write = bool(user_input.get(CONF_ALLOW_WRITE, False))
             if user_input[CONF_CONNECTION_TYPE] == CONNECTION_SERIAL:
                 return await self.async_step_serial()
             return await self.async_step_network()
@@ -165,8 +178,13 @@ class ThermaVConfigFlow(ConfigFlow, domain=DOMAIN):
             ),
         }
         if not self._reconfiguring:
+            # Poll interval and write access belong to the options; when
+            # reconfiguring the connection they are not asked again.
             schema[vol.Required(CONF_SCAN_INTERVAL, default=self._scan_interval)] = (
                 _SCAN_INTERVAL_SELECTOR
+            )
+            schema[vol.Required(CONF_ALLOW_WRITE, default=self._allow_write)] = (
+                selector.BooleanSelector()
             )
         return self.async_show_form(step_id="user", data_schema=vol.Schema(schema))
 
@@ -275,24 +293,38 @@ class ThermaVConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_create_entry(
             title=ENTRY_TITLE,
             data=data,
-            options={CONF_SCAN_INTERVAL: self._scan_interval},
+            options={
+                CONF_SCAN_INTERVAL: self._scan_interval,
+                CONF_ALLOW_WRITE: self._allow_write,
+            },
         )
 
 
 class ThermaVOptionsFlow(OptionsFlowWithReload):
-    """Options: poll interval and the electrical power sensor for the COP."""
+    """Options: poll interval, COP sensor and what may be written.
+
+    The steps only ask what is possible: the set points are only offered with
+    write access, and their details only if the set points are allowed.
+    """
+
+    def __init__(self) -> None:
+        """Initialize the flow."""
+        self._options: dict[str, Any] = {}
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Show and save the options."""
+        """Ask for poll interval, power sensor and write access."""
         if user_input is not None:
-            options: dict[str, Any] = {
-                CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL])
+            self._options = {
+                CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
+                CONF_ALLOW_WRITE: bool(user_input[CONF_ALLOW_WRITE]),
             }
             if user_input.get(CONF_POWER_SENSOR):
-                options[CONF_POWER_SENSOR] = user_input[CONF_POWER_SENSOR]
-            return self.async_create_entry(data=options)
+                self._options[CONF_POWER_SENSOR] = user_input[CONF_POWER_SENSOR]
+            if self._options[CONF_ALLOW_WRITE]:
+                return await self.async_step_write()
+            return self.async_create_entry(data=self._options)
 
         options = self.config_entry.options
         schema = vol.Schema(
@@ -307,6 +339,85 @@ class ThermaVOptionsFlow(OptionsFlowWithReload):
                 ): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain="sensor", device_class="power")
                 ),
+                vol.Required(
+                    CONF_ALLOW_WRITE, default=options.get(CONF_ALLOW_WRITE, False)
+                ): selector.BooleanSelector(),
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)
+
+    async def async_step_write(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask whether the experimental set points may be written."""
+        if user_input is not None:
+            self._options[CONF_EXPERIMENTAL_SETPOINTS] = bool(
+                user_input[CONF_EXPERIMENTAL_SETPOINTS]
+            )
+            if self._options[CONF_EXPERIMENTAL_SETPOINTS]:
+                return await self.async_step_setpoints()
+            return self.async_create_entry(data=self._options)
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_EXPERIMENTAL_SETPOINTS,
+                    default=self.config_entry.options.get(
+                        CONF_EXPERIMENTAL_SETPOINTS, False
+                    ),
+                ): selector.BooleanSelector(),
+            }
+        )
+        return self.async_show_form(step_id="write", data_schema=schema)
+
+    async def async_step_setpoints(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask for the write lock of the set points and the climate entity."""
+        if user_input is not None:
+            self._options[CONF_SETPOINT_INTERVAL] = int(
+                user_input[CONF_SETPOINT_INTERVAL]
+            )
+            self._options[CONF_SETPOINT_MIN_CHANGE] = float(
+                user_input[CONF_SETPOINT_MIN_CHANGE]
+            )
+            self._options[CONF_CLIMATE] = bool(user_input[CONF_CLIMATE])
+            return self.async_create_entry(data=self._options)
+
+        options = self.config_entry.options
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_SETPOINT_INTERVAL,
+                    default=options.get(
+                        CONF_SETPOINT_INTERVAL, DEFAULT_SETPOINT_INTERVAL
+                    ),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=MIN_SETPOINT_INTERVAL,
+                        max=MAX_SETPOINT_INTERVAL,
+                        step=1,
+                        unit_of_measurement="min",
+                        mode=selector.NumberSelectorMode.BOX,
+                    )
+                ),
+                vol.Required(
+                    CONF_SETPOINT_MIN_CHANGE,
+                    default=options.get(
+                        CONF_SETPOINT_MIN_CHANGE, DEFAULT_SETPOINT_MIN_CHANGE
+                    ),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=MIN_SETPOINT_MIN_CHANGE,
+                        max=MAX_SETPOINT_MIN_CHANGE,
+                        step=0.5,
+                        unit_of_measurement="K",
+                        mode=selector.NumberSelectorMode.BOX,
+                    )
+                ),
+                vol.Required(
+                    CONF_CLIMATE, default=options.get(CONF_CLIMATE, False)
+                ): selector.BooleanSelector(),
+            }
+        )
+        return self.async_show_form(step_id="setpoints", data_schema=schema)

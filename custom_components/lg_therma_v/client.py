@@ -1,8 +1,10 @@
-"""Read-only Modbus access to the heat pump.
+"""Modbus access to the heat pump.
 
-This module is the only place that talks to pymodbus. It deliberately offers
-read functions only: this version of the integration never sends a write
-request to the heat pump.
+This module is the only place that talks to pymodbus. Reading is always
+possible. Writing is refused for every address that was not handed to the
+client as writable when it was created; without such addresses the client
+never sends a write request. Every write is verified by reading the value
+back.
 """
 
 from __future__ import annotations
@@ -23,10 +25,13 @@ from .const import (
     REQUEST_PAUSE,
     REQUEST_RETRIES,
     REQUEST_TIMEOUT,
+    VERIFY_DELAYS,
 )
 from .profiles import RegisterType
 
 _LOGGER = logging.getLogger(__name__)
+
+type PymodbusClient = AsyncModbusTcpClient | AsyncModbusSerialClient
 
 # Modbus exception codes that mean "this address or function does not exist".
 # Everything else (busy, gateway errors, ...) is a temporary problem.
@@ -36,6 +41,10 @@ EXCEPTION_ILLEGAL_VALUE = 3
 _UNSUPPORTED_CODES = frozenset(
     {EXCEPTION_ILLEGAL_FUNCTION, EXCEPTION_ILLEGAL_ADDRESS, EXCEPTION_ILLEGAL_VALUE}
 )
+
+type WritableAddresses = frozenset[tuple[RegisterType, int]]
+
+_WRITABLE_TYPES = frozenset({RegisterType.COIL, RegisterType.HOLDING})
 
 
 class ThermaVError(Exception):
@@ -71,6 +80,27 @@ class ThermaVRegisterError(ThermaVError):
         return self.code in _UNSUPPORTED_CODES
 
 
+class ThermaVWriteNotAllowedError(ThermaVError):
+    """A write was requested although write access is not allowed."""
+
+
+class ThermaVVerifyError(ThermaVError):
+    """The value read back after a write differs from the value written."""
+
+    def __init__(
+        self, register_type: RegisterType, address: int, expected: int, actual: int
+    ) -> None:
+        """Initialize the error."""
+        super().__init__(
+            f"Wrote {expected} to {register_type.value} {address}, "
+            f"but read back {actual}"
+        )
+        self.register_type = register_type
+        self.address = address
+        self.expected = expected
+        self.actual = actual
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ConnectionSettings:
     """How the heat pump is reached."""
@@ -90,9 +120,7 @@ class ConnectionSettings:
         return f"{self.host}:{self.port}"
 
 
-def _build_pymodbus_client(
-    settings: ConnectionSettings,
-) -> AsyncModbusTcpClient | AsyncModbusSerialClient:
+def _build_pymodbus_client(settings: ConnectionSettings) -> PymodbusClient:
     """Create the pymodbus client for the configured connection type.
 
     Automatic reconnecting of pymodbus is switched off (``reconnect_delay=0``);
@@ -131,17 +159,29 @@ def _build_pymodbus_client(
 
 
 class ThermaVClient:
-    """Serialized, read-only Modbus client.
+    """Serialized Modbus client.
 
     All requests go through one lock, so there is never more than one request
-    on the bus, no matter whether it comes from the coordinator or from the
-    ``read_register`` service.
+    on the bus, no matter whether it comes from the coordinator, from an
+    entity or from the ``read_register`` service.
     """
 
-    def __init__(self, settings: ConnectionSettings) -> None:
-        """Initialize the client. No connection is opened yet."""
+    def __init__(
+        self,
+        settings: ConnectionSettings,
+        *,
+        writable: WritableAddresses = frozenset(),
+    ) -> None:
+        """Initialize the client. No connection is opened yet.
+
+        ``writable`` lists the coils and holding registers that may be
+        written. The default is empty: a read-only client.
+        """
+        if any(register_type not in _WRITABLE_TYPES for register_type, _ in writable):
+            raise ValueError("Only coils and holding registers can be written")
         self._settings = settings
-        self._client: AsyncModbusTcpClient | AsyncModbusSerialClient | None = None
+        self._writable = writable
+        self._client: PymodbusClient | None = None
         self._lock = asyncio.Lock()
         self._last_request_end = 0.0
 
@@ -149,6 +189,11 @@ class ThermaVClient:
     def settings(self) -> ConnectionSettings:
         """Return the connection settings."""
         return self._settings
+
+    @property
+    def writable(self) -> WritableAddresses:
+        """Return the addresses this client may write."""
+        return self._writable
 
     @property
     def connected(self) -> bool:
@@ -168,9 +213,7 @@ class ThermaVClient:
             except Exception:
                 _LOGGER.debug("Error while closing the connection", exc_info=True)
 
-    async def _ensure_connected(
-        self,
-    ) -> AsyncModbusTcpClient | AsyncModbusSerialClient:
+    async def _ensure_connected(self) -> PymodbusClient:
         if self._client is not None and self._client.connected:
             return self._client
         self._close()
@@ -201,35 +244,103 @@ class ThermaVClient:
         """
         async with self._lock:
             client = await self._ensure_connected()
+            return await self._read(client, register_type, address, count)
+
+    async def async_write(
+        self, register_type: RegisterType, address: int, value: int
+    ) -> None:
+        """Write one coil or one holding register and verify it.
+
+        ``value`` is 0/1 for a coil and the unsigned 16 bit value for a
+        register. After the write the address is read back. The whole
+        sequence holds the lock, so no other request gets in between.
+
+        Raises ThermaVWriteNotAllowedError without sending anything if the
+        address is not writable, ThermaVRegisterError if the heat pump rejects
+        the write, ThermaVVerifyError if the value read back differs and
+        ThermaVConnectionError if there is no answer.
+        """
+        if (register_type, address) not in self._writable:
+            raise ThermaVWriteNotAllowedError(
+                f"Writing {register_type.value} {address} is not allowed"
+            )
+        if register_type is RegisterType.COIL:
+            if value not in (0, 1):
+                raise ValueError(f"Invalid coil value: {value}")
+        elif not 0 <= value <= 0xFFFF:
+            raise ValueError(f"Invalid register value: {value}")
+
+        async with self._lock:
+            client = await self._ensure_connected()
             await self._pause_between_requests()
+            device_id = self._settings.slave_id
             try:
-                result = await self._send(client, register_type, address, count)
+                if register_type is RegisterType.COIL:
+                    result = await client.write_coil(
+                        address, bool(value), device_id=device_id
+                    )
+                else:
+                    result = await client.write_register(
+                        address, value, device_id=device_id
+                    )
             except (ModbusException, OSError, TimeoutError) as err:
-                # No answer: drop the connection so the next cycle starts clean.
                 self._close()
                 raise ThermaVNoResponseError(
                     f"No answer from {self._settings.target} "
-                    f"({register_type.value} {address}): {err}"
+                    f"(write {register_type.value} {address}): {err}"
                 ) from err
             finally:
                 self._last_request_end = asyncio.get_running_loop().time()
 
             if result.isError():
                 code = int(getattr(result, "exception_code", 0))
-                raise ThermaVRegisterError(register_type, address, count, code)
+                raise ThermaVRegisterError(register_type, address, 1, code)
 
-            if register_type in (RegisterType.COIL, RegisterType.DISCRETE):
-                values = [int(bool(bit)) for bit in result.bits[:count]]
-            else:
-                values = [int(value) & 0xFFFF for value in result.registers[:count]]
-            if len(values) != count:
-                self._close()
-                raise ThermaVNoResponseError(
-                    f"Incomplete answer from {self._settings.target} "
-                    f"({register_type.value} {address}): "
-                    f"{len(values)} of {count} values"
-                )
-            return values
+            actual = value
+            for delay in VERIFY_DELAYS:
+                await asyncio.sleep(delay)
+                actual = (await self._read(client, register_type, address, 1))[0]
+                if actual == value:
+                    return
+            raise ThermaVVerifyError(register_type, address, value, actual)
+
+    async def _read(
+        self,
+        client: PymodbusClient,
+        register_type: RegisterType,
+        address: int,
+        count: int,
+    ) -> list[int]:
+        """Send one read request. The caller holds the lock."""
+        await self._pause_between_requests()
+        try:
+            result = await self._send_read(client, register_type, address, count)
+        except (ModbusException, OSError, TimeoutError) as err:
+            # No answer: drop the connection so the next cycle starts clean.
+            self._close()
+            raise ThermaVNoResponseError(
+                f"No answer from {self._settings.target} "
+                f"({register_type.value} {address}): {err}"
+            ) from err
+        finally:
+            self._last_request_end = asyncio.get_running_loop().time()
+
+        if result.isError():
+            code = int(getattr(result, "exception_code", 0))
+            raise ThermaVRegisterError(register_type, address, count, code)
+
+        if register_type in (RegisterType.COIL, RegisterType.DISCRETE):
+            values = [int(bool(bit)) for bit in result.bits[:count]]
+        else:
+            values = [int(value) & 0xFFFF for value in result.registers[:count]]
+        if len(values) != count:
+            self._close()
+            raise ThermaVNoResponseError(
+                f"Incomplete answer from {self._settings.target} "
+                f"({register_type.value} {address}): "
+                f"{len(values)} of {count} values"
+            )
+        return values
 
     async def _pause_between_requests(self) -> None:
         """Keep a short silence on the bus between two requests."""
@@ -237,9 +348,9 @@ class ThermaVClient:
         if self._last_request_end and elapsed < REQUEST_PAUSE:
             await asyncio.sleep(REQUEST_PAUSE - elapsed)
 
-    async def _send(
+    async def _send_read(
         self,
-        client: AsyncModbusTcpClient | AsyncModbusSerialClient,
+        client: PymodbusClient,
         register_type: RegisterType,
         address: int,
         count: int,

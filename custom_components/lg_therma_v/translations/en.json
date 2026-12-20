@@ -3,18 +3,20 @@
     "step": {
       "user": {
         "title": "LG Therma V (Modbus)",
-        "description": "Connect an LG Therma V heat pump via Modbus. This version only reads values and never sends a write request to the heat pump.",
+        "description": "Connect an LG Therma V heat pump via Modbus. Without write access the integration only reads values and never sends a write request to the heat pump.",
         "data": {
           "connection_type": "Connection type",
           "slave_id": "Slave ID",
           "profile": "Device profile",
-          "scan_interval": "Poll interval"
+          "scan_interval": "Poll interval",
+          "allow_write": "Allow write access"
         },
         "data_description": {
           "connection_type": "Modbus TCP: the gateway converts Modbus TCP to RTU. RTU over TCP: the gateway forwards the serial data unchanged (transparent mode). Serial: a USB RS-485 adapter on the Home Assistant host.",
           "slave_id": "Modbus address of the heat pump, 1 to 247. The factory setting is 1.",
           "profile": "Register map of your model series. Example: Therma V R32 Monobloc (2021) for the HM121M U33.",
-          "scan_interval": "How often all values are read, 10 to 120 seconds. Example: 30. Short intervals put more load on the heat pump's bus."
+          "scan_interval": "How often all values are read, 10 to 120 seconds. Example: 30. Short intervals put more load on the heat pump's bus.",
+          "allow_write": "Off: the integration only reads. On: heating/cooling, hot water and silent mode become switches. Recommended: leave it off until you have checked the values that are read. You can change this later in the options."
         }
       },
       "network": {
@@ -58,11 +60,37 @@
         "title": "Options",
         "data": {
           "scan_interval": "Poll interval",
-          "power_sensor": "Electrical power sensor (optional)"
+          "power_sensor": "Electrical power sensor (optional)",
+          "allow_write": "Allow write access"
         },
         "data_description": {
           "scan_interval": "How often all values are read, 10 to 120 seconds. Example: 30. Short intervals put more load on the heat pump's bus.",
-          "power_sensor": "Sensor that measures the electrical power of the heat pump, for example a power meter. If set, the COP sensor is created. Leave empty to remove it."
+          "power_sensor": "Sensor that measures the electrical power of the heat pump, for example a power meter. If set, the COP sensor is created. Leave empty to remove it.",
+          "allow_write": "Off: the integration only reads and never sends a write request. On: heating/cooling, hot water and silent mode become switches. Every write is read back and checked."
+        }
+      },
+      "write": {
+        "title": "Set points",
+        "description": "Writing set points and the operating mode is not confirmed for all devices of this series. Some heat pumps reject these writes. If that happens, you get an error message and a repair notice, and nothing is changed.",
+        "data": {
+          "experimental_setpoints": "Allow writing set points and operating mode (experimental)"
+        },
+        "data_description": {
+          "experimental_setpoints": "On: target temperature circuit 1, auto mode offset and hot water target temperature become number fields with fixed limits, the operating mode becomes a selection. Off: these values stay read-only sensors."
+        }
+      },
+      "setpoints": {
+        "title": "Protection when writing set points",
+        "description": "These limits keep automations from writing to the heat pump too often.",
+        "data": {
+          "setpoint_interval": "Minimum time between two writes of a set point",
+          "setpoint_min_change": "Minimum change of a set point",
+          "climate": "Create a climate entity for circuit 1"
+        },
+        "data_description": {
+          "setpoint_interval": "Each set point is written at most once in this time, 1 to 240 minutes. Example: 15. An earlier change is refused with a message.",
+          "setpoint_min_change": "A set point is only written if it differs from the current value by at least this much, 0.5 to 5 K. Example: 1.",
+          "climate": "On: an additional thermostat entity combines on/off, operating mode and target temperature of circuit 1. It uses the same limits and checks."
         }
       }
     }
@@ -229,6 +257,53 @@
       "cop": {
         "name": "COP"
       }
+    },
+    "switch": {
+      "heating_cooling_enabled": {
+        "name": "Heating/cooling"
+      },
+      "dhw_enabled": {
+        "name": "Hot water"
+      },
+      "silent_mode": {
+        "name": "Silent mode"
+      }
+    },
+    "number": {
+      "target_temperature_circuit1": {
+        "name": "Target temperature circuit 1"
+      },
+      "auto_mode_offset_circuit1": {
+        "name": "Auto mode offset circuit 1"
+      },
+      "dhw_target_temperature": {
+        "name": "Hot water target temperature"
+      }
+    },
+    "select": {
+      "operation_mode": {
+        "name": "Operating mode",
+        "state": {
+          "cool": "Cooling",
+          "auto": "Auto",
+          "heat": "Heating"
+        }
+      }
+    },
+    "climate": {
+      "circuit1": {
+        "name": "Circuit 1"
+      }
+    }
+  },
+  "issues": {
+    "write_mismatch": {
+      "title": "{name}: a written value was not accepted",
+      "description": "The integration wrote the value {expected} to register {register}, but read back {actual}. The heat pump did not accept the value, or its wired remote changed it back. Check the setting on the remote of the heat pump. If this register cannot be written on your device, switch off the set points or the write access in the options of the integration. This notice disappears with the next successful write of this register."
+    },
+    "write_rejected": {
+      "title": "{name}: the heat pump rejected a write",
+      "description": "The heat pump answered the write to register {register} with Modbus error {code}. Nothing was changed. Codes 1 to 3 mean that your device does not allow writing this register or this value. In that case switch off the set points or the write access in the options of the integration. This notice disappears with the next successful write of this register."
     }
   },
   "services": {
@@ -264,6 +339,27 @@
     },
     "entry_required": {
       "message": "More than one heat pump is set up. Select the heat pump in the field 'Heat pump'."
+    },
+    "write_mismatch": {
+      "message": "The value was not accepted: wrote {expected} to register {register}, but read back {actual}. Check the setting on the remote of the heat pump."
+    },
+    "write_rejected": {
+      "message": "The heat pump rejected the write to register {register} with Modbus error {code}. Nothing was changed."
+    },
+    "write_failed": {
+      "message": "Register {register} could not be written because the heat pump did not answer: {error}"
+    },
+    "setpoint_out_of_range": {
+      "message": "The value {value} is outside the allowed range of {min} to {max}. Nothing was written."
+    },
+    "setpoint_change_too_small": {
+      "message": "The set point was not written: it differs from the current value {current} by less than {min_change} K. Choose a larger change, or lower the minimum change in the options of the integration."
+    },
+    "setpoint_locked": {
+      "message": "The set point was not written: it was already written within the last {minutes} minutes. The next write is possible from {time}. You can change the minimum time in the options of the integration."
+    },
+    "invalid_option": {
+      "message": "The option {option} does not exist for this setting."
     },
     "read_failed": {
       "message": "The register could not be read: {error}"

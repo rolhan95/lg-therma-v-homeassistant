@@ -2,9 +2,9 @@
 
 [English version](README.md)
 
-Eine Home-Assistant-Integration, die eine LG-Therma-V-Luft-Wasser-Wärmepumpe über Modbus ausliest. Sie wurde für die Therma V R32 Monobloc HM121M U33 (12 kW, Baujahr 2021) mit Modbus RTU an der Außeneinheit entwickelt.
+Eine Home-Assistant-Integration, die eine LG-Therma-V-Luft-Wasser-Wärmepumpe über Modbus anbindet. Sie wurde für die Therma V R32 Monobloc HM121M U33 (12 kW, Baujahr 2021) mit Modbus RTU an der Außeneinheit entwickelt.
 
-**Diese Version liest nur.** Sie sendet nie einen Schreibbefehl an die Wärmepumpe. Schalten und Sollwerte sind für eine spätere Version geplant.
+**Standardmäßig liest die Integration nur.** Sie sendet nie einen Schreibbefehl an die Wärmepumpe, solange Sie den Schreibzugriff nicht in den Optionen erlauben.
 
 Dies ist ein privates Hobbyprojekt. Es steht in keiner Verbindung zu LG Electronics.
 
@@ -24,6 +24,7 @@ Dies ist ein privates Hobbyprojekt. Es steht in keiner Verbindung zu LG Electron
 - Nach einem Verbindungsfehler werden alle Entitäten „nicht verfügbar“, und die Integration verbindet sich mit wachsendem Abstand neu (bis 5 Minuten)
 - Diagnose mit einem Rohdaten-Dump aller gelesenen Register
 - Service `lg_therma_v.read_register`, um beliebige Adressen zum Testen zu lesen
+- Optionaler Schreibzugriff: Schalter für Heizen/Kühlen, Warmwasser und leisen Betrieb; als experimentelle Option Sollwerte, Betriebsart und eine Klima-Entität. Jeder geschriebene Wert wird zurückgelesen und geprüft
 - Deutsch und Englisch
 
 ## Voraussetzungen
@@ -49,11 +50,34 @@ Einige Quellen nennen DIP-Schalter auf der Platine der Wärmepumpe, die Modbus e
 
 ## Einrichtung
 
-1. Wählen Sie Verbindungsart, Slave-ID (1 bis 247), Geräteprofil und Abfrageintervall.
+1. Wählen Sie Verbindungsart, Slave-ID (1 bis 247), Geräteprofil und Abfrageintervall und entscheiden Sie, ob der Schreibzugriff erlaubt ist (standardmäßig aus).
 2. Geben Sie Host und Port des Gateways ein oder den seriellen Anschluss und die Baudrate.
 3. Die Integration prüft die Verbindung, indem sie die Vorlauftemperatur liest (Input-Register 3).
 
-Die Verbindung ändern Sie später über **Neu konfigurieren**. Unter **Konfigurieren** stellen Sie das Abfrageintervall und den Leistungssensor für die Leistungszahl ein.
+Die Verbindung ändern Sie später über **Neu konfigurieren**. Unter **Konfigurieren** stellen Sie das Abfrageintervall, den Leistungssensor für die Leistungszahl und den Schreibzugriff ein.
+
+## Schreibzugriff
+
+Der Schreibzugriff ist standardmäßig aus. Er hat drei Stufen, die Sie unter **Konfigurieren** einstellen:
+
+| Stufe | Was Sie erhalten | Register |
+|---|---|---|
+| Schreibzugriff erlauben | Schalter für Heizen/Kühlen, Warmwasser und leisen Betrieb | Coils 0 bis 2 |
+| Sollwerte und Betriebsart (experimentell) | Zahlenfelder für die Solltemperatur von Kreis 1, die Sollwertverschiebung im Auto-Modus und die Warmwasser-Solltemperatur; eine Auswahl für die Betriebsart | Holding-Register 0, 2, 4, 8 |
+| Klima-Entität für Kreis 1 | Eine Thermostat-Entität, die Ein/Aus, Betriebsart und Solltemperatur zusammenfasst | dieselben Register |
+
+Ein Wert, der geschrieben werden kann, wird nur von einer Entität gezeigt: Der Schalter ersetzt den Binärsensor desselben Coils, das Zahlenfeld ersetzt den Sensor desselben Sollwerts.
+
+Das Schreiben der Sollwerte gilt als experimentell, weil sich die Quellen nicht einig sind, ob diese Baureihe es annimmt. Manche Anwender berichten von Schreibfehlern.
+
+Diese Sicherungen gelten für jeden Schreibvorgang:
+
+- **Nur bekannte Adressen.** Die Integration schreibt nur die oben genannten Adressen und nur die der Stufen, die Sie eingeschaltet haben. Sie schreibt immer nur ein Coil oder ein Register.
+- **Feste Grenzen.** Solltemperatur Kreis 1: 30 bis 50 °C (16 bis 30 °C, wenn die Wärmepumpe nach Raumtemperatur regelt). Sollwertverschiebung Auto: −5 bis +5 K. Warmwasser: 40 bis 60 °C. Werte außerhalb der Grenzen werden nie gesendet.
+- **Rücklesen.** Nach jedem Schreiben wird der Wert zurückgelesen. Weicht er ab oder lehnt die Wärmepumpe das Schreiben ab, erhalten Sie eine Fehlermeldung und einen Reparaturhinweis. Die Entität zeigt weiter den Wert der Wärmepumpe.
+- **Schreibsperre für Sollwerte.** Jeder Sollwert wird höchstens alle 15 Minuten geschrieben und nur, wenn er sich um mindestens 1 K ändert. Beide Werte ändern Sie in den Optionen (1 bis 240 Minuten, 0,5 bis 5 K). Eine Änderung, die zu früh kommt oder zu klein ist, wird mit einer Meldung abgelehnt und nicht später nachgeholt. Automationen, die einen Sollwert anpassen, sollten deshalb nicht öfter laufen, als die Sperre erlaubt.
+
+Schalter und Betriebsart haben keine Schreibsperre.
 
 ## Berechnete Sensoren
 
@@ -86,7 +110,7 @@ Lehnt die Wärmepumpe eine Adresse ab, liest die Integration sie nicht mehr, die
 
 ## Registertabelle des Profils „Therma V R32 Monobloc (2021)“
 
-Die Adressen zählen ab 0. Das LG-Handbuch zählt ab 1 mit führender Typziffer: Die Handbuchnummer 30013 ist Input-Register 12. Messwerte werden als Input-Register gelesen, Einstellungen als Holding-Register.
+Die Adressen zählen ab 0. Das LG-Handbuch zählt ab 1 mit führender Typziffer: Die Handbuchnummer 30013 ist Input-Register 12. Messwerte werden als Input-Register gelesen, Einstellungen als Holding-Register. Geschrieben werden können nur die Coils 0 bis 2 und die Holding-Register 0, 2, 4 und 8, und nur mit Schreibzugriff.
 
 | Typ | Adresse | Inhalt | Skalierung | Quellen |
 |---|---|---|---|---|
