@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2 – 2026-12-20
+
+- License changed: from this version on the MIT License applies together with the Commons Clause. Using, changing and sharing the integration stays free of charge; selling it is not allowed. Versions 0.1.0 and 0.1.1 remain under the MIT License without this condition
+- No change to the functions
+
 ## 0.1.1 – 2026-12-20
 
 Security and robustness fixes after a security review of version 0.1.0.
@@ -29,6 +34,11 @@ First release. By default the integration only reads and never sends a write req
 - German and English translations
 
 ---
+
+## 0.1.2 – 20.12.2026
+
+- Lizenz geändert: Ab dieser Version gilt die MIT-Lizenz zusammen mit der Commons Clause. Nutzen, Ändern und Weitergeben der Integration bleiben kostenlos; der Verkauf ist nicht erlaubt. Die Versionen 0.1.0 und 0.1.1 bleiben unter der MIT-Lizenz ohne diese Bedingung
+- Keine Änderung an den Funktionen
 
 ## 0.1.1 – 20.12.2026
 
