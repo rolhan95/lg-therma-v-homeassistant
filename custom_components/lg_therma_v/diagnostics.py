@@ -53,6 +53,16 @@ async def async_get_config_entry_diagnostics(
             "options": dict(entry.options),
         },
         "profile": {"id": profile.profile_id, "name": profile.name},
+        "write": {
+            "writable": sorted(
+                f"{register_type.value} {address}"
+                for register_type, address in coordinator.client.writable
+            ),
+            "setpoint_interval_minutes": (
+                coordinator.write_settings.setpoint_interval.total_seconds() / 60
+            ),
+            "setpoint_min_change": coordinator.write_settings.setpoint_min_change,
+        },
         "poll": {
             "blocks": [
                 {

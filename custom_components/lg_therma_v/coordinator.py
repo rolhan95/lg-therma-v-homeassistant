@@ -1,26 +1,112 @@
-"""Data update coordinator: polls the heat pump block by block."""
+"""Data update coordinator: polls the heat pump and writes verified values."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 import logging
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.typing import StateType
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .client import ThermaVClient, ThermaVConnectionError, ThermaVRegisterError
-from .const import DOMAIN, MAX_BACKOFF_INTERVAL, SPECIFIC_HEAT_WATER
-from .profiles import Profile, RegisterBlock, RegisterType, SensorDef
+from .client import (
+    ThermaVClient,
+    ThermaVConnectionError,
+    ThermaVRegisterError,
+    ThermaVVerifyError,
+    WritableAddresses,
+)
+from .const import (
+    CONF_ALLOW_WRITE,
+    CONF_CLIMATE,
+    CONF_EXPERIMENTAL_SETPOINTS,
+    CONF_SETPOINT_INTERVAL,
+    CONF_SETPOINT_MIN_CHANGE,
+    DEFAULT_SETPOINT_INTERVAL,
+    DEFAULT_SETPOINT_MIN_CHANGE,
+    DOMAIN,
+    MAX_BACKOFF_INTERVAL,
+    SPECIFIC_HEAT_WATER,
+)
+from .profiles import (
+    NumberDef,
+    Profile,
+    RegisterBlock,
+    RegisterType,
+    SelectDef,
+    SensorDef,
+    SwitchDef,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
 type ThermaVConfigEntry = ConfigEntry[ThermaVCoordinator]
 
 type RawData = dict[RegisterType, dict[int, int]]
+
+
+# hass.data key: time of the last write per config entry and set point register.
+# It lives outside the coordinator so that the write lock survives a reload
+# of the config entry (for example after changing the options).
+DATA_SETPOINT_WRITES = f"{DOMAIN}_setpoint_writes"
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WriteSettings:
+    """What the user allowed to be written, from the options of the entry."""
+
+    # coils (switches)
+    allow_write: bool = False
+    # holding registers (set points and operating mode); needs allow_write
+    setpoints: bool = False
+    # climate entity; needs setpoints
+    climate: bool = False
+    setpoint_interval: timedelta = timedelta(minutes=DEFAULT_SETPOINT_INTERVAL)
+    setpoint_min_change: float = DEFAULT_SETPOINT_MIN_CHANGE
+
+    @classmethod
+    def from_options(cls, options: Mapping[str, Any]) -> WriteSettings:
+        """Read the settings; each level only counts if the one before is on."""
+        allow_write = bool(options.get(CONF_ALLOW_WRITE, False))
+        setpoints = allow_write and bool(
+            options.get(CONF_EXPERIMENTAL_SETPOINTS, False)
+        )
+        return cls(
+            allow_write=allow_write,
+            setpoints=setpoints,
+            climate=setpoints and bool(options.get(CONF_CLIMATE, False)),
+            setpoint_interval=timedelta(
+                minutes=float(
+                    options.get(CONF_SETPOINT_INTERVAL, DEFAULT_SETPOINT_INTERVAL)
+                )
+            ),
+            setpoint_min_change=float(
+                options.get(CONF_SETPOINT_MIN_CHANGE, DEFAULT_SETPOINT_MIN_CHANGE)
+            ),
+        )
+
+    def writable_addresses(self, profile: Profile) -> WritableAddresses:
+        """Return the addresses the client may write with these settings."""
+        addresses: set[tuple[RegisterType, int]] = set()
+        if self.allow_write:
+            addresses.update(
+                (RegisterType.COIL, switch.address) for switch in profile.switches
+            )
+        if self.setpoints:
+            addresses.update(
+                (RegisterType.HOLDING, number.address) for number in profile.numbers
+            )
+            addresses.update(
+                (RegisterType.HOLDING, select.address) for select in profile.selects
+            )
+        return frozenset(addresses)
 
 
 @dataclass(slots=True)
@@ -100,6 +186,8 @@ class ThermaVCoordinator(DataUpdateCoordinator[ThermaVData]):
         client: ThermaVClient,
         profile: Profile,
         scan_interval: int,
+        *,
+        write_settings: WriteSettings | None = None,
     ) -> None:
         """Initialize the coordinator."""
         super().__init__(
@@ -111,6 +199,8 @@ class ThermaVCoordinator(DataUpdateCoordinator[ThermaVData]):
         )
         self.client = client
         self.profile = profile
+        self.write_settings = write_settings or WriteSettings()
+        self._sensor_defs = {sensor.key: sensor for sensor in profile.sensors}
         self._base_interval = scan_interval
         self._plan: list[RegisterBlock] = list(profile.blocks)
         self.unsupported: dict[RegisterType, set[int]] = {}
@@ -261,3 +351,200 @@ class ThermaVCoordinator(DataUpdateCoordinator[ThermaVData]):
                     self._extracted_energy -= energy
         self._last_power = power
         self._last_power_time = now if power is not None else None
+
+    # ---- Writing ----
+
+    @property
+    def switch_keys(self) -> set[str]:
+        """Return the keys that are shown as switches instead of binary sensors."""
+        if not self.write_settings.allow_write:
+            return set()
+        return {switch.key for switch in self.profile.switches}
+
+    @property
+    def number_keys(self) -> set[str]:
+        """Return the keys that are shown as numbers instead of sensors."""
+        if not self.write_settings.setpoints:
+            return set()
+        return {number.key for number in self.profile.numbers}
+
+    @property
+    def select_keys(self) -> set[str]:
+        """Return the keys that are shown as selects instead of sensors."""
+        if not self.write_settings.setpoints:
+            return set()
+        return {select.key for select in self.profile.selects}
+
+    def number_limits(self, definition: NumberDef) -> tuple[float, float]:
+        """Return the limits of a set point that apply right now."""
+        values = self.data.values if self.data else {}
+        for limits in definition.conditional_limits:
+            if values.get(limits.key) == limits.value:
+                return limits.min_value, limits.max_value
+        return definition.min_value, definition.max_value
+
+    def setpoint_locked_until(self, definition: NumberDef) -> datetime | None:
+        """Return until when a set point may not be written again, if locked."""
+        last = self._setpoint_writes.get(definition.address)
+        if last is None:
+            return None
+        until = last + self.write_settings.setpoint_interval
+        return until if until > dt_util.utcnow() else None
+
+    @property
+    def _setpoint_writes(self) -> dict[int, datetime]:
+        store: dict[str, dict[int, datetime]] = self.hass.data.setdefault(
+            DATA_SETPOINT_WRITES, {}
+        )
+        return store.setdefault(self.config_entry.entry_id, {})
+
+    async def async_write_switch(self, definition: SwitchDef, on: bool) -> None:
+        """Switch a coil and verify it."""
+        await self._async_write(RegisterType.COIL, definition.address, int(on))
+
+    async def async_write_select(self, definition: SelectDef, option: str) -> None:
+        """Write the raw value of an option and verify it."""
+        if option not in definition.options:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="invalid_option",
+                translation_placeholders={"option": option},
+            )
+        await self._async_write(
+            RegisterType.HOLDING, definition.address, definition.options[option]
+        )
+
+    async def async_write_number(self, definition: NumberDef, value: float) -> None:
+        """Write a set point if limits, minimum change and write lock allow it.
+
+        Does nothing if the heat pump already has this value.
+        """
+        sensor = self._sensor_defs[definition.key]
+        minimum, maximum = self.number_limits(definition)
+        if not minimum <= value <= maximum:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="setpoint_out_of_range",
+                translation_placeholders={
+                    "value": f"{value:g}",
+                    "min": f"{minimum:g}",
+                    "max": f"{maximum:g}",
+                },
+            )
+        raw = round(value / sensor.scale) & 0xFFFF
+        current = self.data.values.get(definition.key) if self.data else None
+        if isinstance(current, (int, float)):
+            change = abs(value - current)
+            if change < sensor.scale / 2:
+                return
+            if change < self.write_settings.setpoint_min_change:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key="setpoint_change_too_small",
+                    translation_placeholders={
+                        "current": f"{current:g}",
+                        "min_change": f"{self.write_settings.setpoint_min_change:g}",
+                    },
+                )
+        if (until := self.setpoint_locked_until(definition)) is not None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="setpoint_locked",
+                translation_placeholders={
+                    "minutes": f"{self.write_settings.setpoint_interval.total_seconds() / 60:g}",
+                    "time": dt_util.as_local(until).strftime("%H:%M"),
+                },
+            )
+        await self._async_write(
+            RegisterType.HOLDING, definition.address, raw, setpoint=True
+        )
+
+    async def _async_write(
+        self,
+        register_type: RegisterType,
+        address: int,
+        raw: int,
+        *,
+        setpoint: bool = False,
+    ) -> None:
+        """Write one value, verify it and show it without waiting for a poll.
+
+        If the heat pump rejects the write or the value read back differs, a
+        repair issue is created and an error is raised. The issue disappears
+        with the next successful write of the same register.
+        """
+        register = f"{register_type.value} {address}"
+        issue_id = self.write_issue_id(register_type, address)
+        try:
+            await self.client.async_write(register_type, address, raw)
+        except ThermaVVerifyError as err:
+            if setpoint:
+                self._setpoint_writes[address] = dt_util.utcnow()
+            placeholders = {
+                "register": register,
+                "expected": str(err.expected),
+                "actual": str(err.actual),
+            }
+            self._create_write_issue(issue_id, "write_mismatch", placeholders)
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="write_mismatch",
+                translation_placeholders=placeholders,
+            ) from err
+        except ThermaVRegisterError as err:
+            if setpoint:
+                self._setpoint_writes[address] = dt_util.utcnow()
+            placeholders = {"register": register, "code": str(err.code)}
+            self._create_write_issue(issue_id, "write_rejected", placeholders)
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="write_rejected",
+                translation_placeholders=placeholders,
+            ) from err
+        except ThermaVConnectionError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="write_failed",
+                translation_placeholders={"register": register, "error": str(err)},
+            ) from err
+
+        if setpoint:
+            self._setpoint_writes[address] = dt_util.utcnow()
+        ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+        self._apply_written_value(register_type, address, raw)
+
+    def write_issue_id(self, register_type: RegisterType, address: int) -> str:
+        """Return the id of the repair issue of one register."""
+        return f"write_{self.config_entry.entry_id}_{register_type.value}_{address}"
+
+    def _create_write_issue(
+        self, issue_id: str, translation_key: str, placeholders: dict[str, str]
+    ) -> None:
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=translation_key,
+            translation_placeholders={
+                "name": self.config_entry.title,
+                **placeholders,
+            },
+        )
+
+    def _apply_written_value(
+        self, register_type: RegisterType, address: int, raw: int
+    ) -> None:
+        """Put a verified value into the current data and update the entities."""
+        data = self.data
+        if data is None:
+            return
+        data.raw[register_type][address] = raw
+        for sensor in self.profile.sensors:
+            if sensor.register_type is register_type and sensor.address == address:
+                data.values[sensor.key] = decode_sensor(sensor, raw)
+        for binary in self.profile.binary_sensors:
+            if binary.register_type is register_type and binary.address == address:
+                data.values[binary.key] = bool(raw)
+        self.async_update_listeners()

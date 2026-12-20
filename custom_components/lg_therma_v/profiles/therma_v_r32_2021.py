@@ -28,6 +28,12 @@ How sure the sources are:
 * input 16, 17, 20 and 21 are named differently by every source. They are
   read (they are part of a block) and appear in the diagnostics dump, but
   get no entity.
+
+Writing: reading and writing of coils 0-2 is confirmed by all sources.
+Writing of holding registers is not: some users report write errors for
+holding 2. They are therefore only written if the user switches on the
+experimental set points. Holding 1 (meaning disputed) and holding 9 (value
+table unknown) are never written.
 * input 36-45 (energy counters of units built from 12/2023) are not part of
   this profile.
 """
@@ -35,6 +41,7 @@ How sure the sources are:
 from __future__ import annotations
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
+from homeassistant.components.number import NumberDeviceClass
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.const import (
     EntityCategory,
@@ -46,11 +53,16 @@ from homeassistant.const import (
 
 from .model import (
     BinarySensorDef,
+    ClimateDef,
+    ConditionalLimits,
+    NumberDef,
     Profile,
     RegisterBlock,
     RegisterRef,
     RegisterType,
+    SelectDef,
     SensorDef,
+    SwitchDef,
 )
 
 COIL = RegisterType.COIL
@@ -96,7 +108,7 @@ BLOCKS: tuple[RegisterBlock, ...] = (
 )
 
 BINARY_SENSORS: tuple[BinarySensorDef, ...] = (
-    # Coils. Shown read-only; they become switches once writing is added.
+    # Coils. With write access they are shown as switches (see SWITCHES).
     BinarySensorDef(key="heating_cooling_enabled", register_type=COIL, address=0),
     BinarySensorDef(key="dhw_enabled", register_type=COIL, address=1),
     BinarySensorDef(key="silent_mode", register_type=COIL, address=2),
@@ -249,7 +261,7 @@ SENSORS: tuple[SensorDef, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         precision=0,
     ),
-    # ---- Holding registers (settings, shown read-only) ----
+    # ---- Holding registers (settings; see NUMBERS and SELECTS for writing) ----
     SensorDef(
         key="operation_mode",
         register_type=HOLDING,
@@ -293,6 +305,79 @@ SENSORS: tuple[SensorDef, ...] = (
     ),
 )
 
+# ---- Writable registers (only with write access) ----
+
+# Coils 0-2: reading and writing is confirmed by all sources.
+SWITCHES: tuple[SwitchDef, ...] = (
+    SwitchDef(key="heating_cooling_enabled", address=0),
+    SwitchDef(key="dhw_enabled", address=1),
+    SwitchDef(key="silent_mode", address=2),
+)
+
+# Holding registers: writing is not confirmed for this model series ("some
+# users get write errors"), so these need the extra option for set points.
+# The limits are fixed and deliberately narrow.
+NUMBERS: tuple[NumberDef, ...] = (
+    NumberDef(
+        key="target_temperature_circuit1",
+        address=2,
+        min_value=30,
+        max_value=50,
+        step=1,
+        unit=UnitOfTemperature.CELSIUS,
+        device_class=NumberDeviceClass.TEMPERATURE,
+        # With room air control the register holds the room set point.
+        conditional_limits=(
+            ConditionalLimits(
+                key="control_method", value="room_air", min_value=16, max_value=30
+            ),
+        ),
+    ),
+    NumberDef(
+        key="auto_mode_offset_circuit1",
+        address=4,
+        min_value=-5,
+        max_value=5,
+        step=1,
+        unit=UnitOfTemperature.KELVIN,
+    ),
+    NumberDef(
+        key="dhw_target_temperature",
+        address=8,
+        min_value=40,
+        max_value=60,
+        step=1,
+        unit=UnitOfTemperature.CELSIUS,
+        device_class=NumberDeviceClass.TEMPERATURE,
+    ),
+)
+
+SELECTS: tuple[SelectDef, ...] = (
+    SelectDef(
+        key="operation_mode", address=0, options={"cool": 0, "auto": 3, "heat": 4}
+    ),
+)
+
+CLIMATES: tuple[ClimateDef, ...] = (
+    ClimateDef(
+        key="circuit1",
+        power_switch_key="heating_cooling_enabled",
+        mode_select_key="operation_mode",
+        target_number_key="target_temperature_circuit1",
+        hvac_modes={"heat": "heat", "cool": "cool", "auto": "auto"},
+        control_method_key="control_method",
+        current_temperature_keys={
+            "water_outlet": "water_outlet_temperature",
+            "water_inlet": "water_inlet_temperature",
+            "room_air": "room_temperature",
+        },
+        default_current_temperature_key="water_outlet_temperature",
+        operation_state_key="operation_state",
+        heating_state="heating",
+        cooling_state="cooling",
+    ),
+)
+
 PROFILE = Profile(
     profile_id="therma_v_r32_2021",
     name="Therma V R32 Monobloc (2021)",
@@ -305,4 +390,8 @@ PROFILE = Profile(
     outlet_temperature_key="water_outlet_temperature",
     flow_rate_key="flow_rate",
     defrost_key="defrost",
+    switches=SWITCHES,
+    numbers=NUMBERS,
+    selects=SELECTS,
+    climates=CLIMATES,
 )

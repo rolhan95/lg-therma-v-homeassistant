@@ -3,18 +3,20 @@
     "step": {
       "user": {
         "title": "LG Therma V (Modbus)",
-        "description": "Binden Sie eine LG-Therma-V-Wärmepumpe über Modbus an. Diese Version liest nur Werte und sendet nie einen Schreibbefehl an die Wärmepumpe.",
+        "description": "Binden Sie eine LG-Therma-V-Wärmepumpe über Modbus an. Ohne Schreibzugriff liest die Integration nur Werte und sendet nie einen Schreibbefehl an die Wärmepumpe.",
         "data": {
           "connection_type": "Verbindungsart",
           "slave_id": "Slave-ID",
           "profile": "Geräteprofil",
-          "scan_interval": "Abfrageintervall"
+          "scan_interval": "Abfrageintervall",
+          "allow_write": "Schreibzugriff erlauben"
         },
         "data_description": {
           "connection_type": "Modbus TCP: Das Gateway setzt Modbus TCP in RTU um. RTU über TCP: Das Gateway leitet die seriellen Daten unverändert weiter (transparenter Modus). Seriell: ein USB-RS-485-Adapter am Home-Assistant-Rechner.",
           "slave_id": "Modbus-Adresse der Wärmepumpe, 1 bis 247. Die Werkseinstellung ist 1.",
           "profile": "Registertabelle Ihrer Baureihe. Beispiel: Therma V R32 Monobloc (2021) für die HM121M U33.",
-          "scan_interval": "So oft werden alle Werte gelesen, 10 bis 120 Sekunden. Beispiel: 30. Kurze Intervalle belasten den Bus der Wärmepumpe stärker."
+          "scan_interval": "So oft werden alle Werte gelesen, 10 bis 120 Sekunden. Beispiel: 30. Kurze Intervalle belasten den Bus der Wärmepumpe stärker.",
+          "allow_write": "Aus: Die Integration liest nur. An: Heizen/Kühlen, Warmwasser und leiser Betrieb werden zu Schaltern. Empfehlung: erst ausgeschaltet lassen, bis Sie die gelesenen Werte geprüft haben. Sie können das später in den Optionen ändern."
         }
       },
       "network": {
@@ -58,11 +60,37 @@
         "title": "Optionen",
         "data": {
           "scan_interval": "Abfrageintervall",
-          "power_sensor": "Sensor für elektrische Leistung (optional)"
+          "power_sensor": "Sensor für elektrische Leistung (optional)",
+          "allow_write": "Schreibzugriff erlauben"
         },
         "data_description": {
           "scan_interval": "So oft werden alle Werte gelesen, 10 bis 120 Sekunden. Beispiel: 30. Kurze Intervalle belasten den Bus der Wärmepumpe stärker.",
-          "power_sensor": "Sensor, der die elektrische Leistung der Wärmepumpe misst, zum Beispiel ein Stromzähler. Ist er gesetzt, wird der Sensor für die Leistungszahl (COP) angelegt. Leer lassen, um ihn zu entfernen."
+          "power_sensor": "Sensor, der die elektrische Leistung der Wärmepumpe misst, zum Beispiel ein Stromzähler. Ist er gesetzt, wird der Sensor für die Leistungszahl (COP) angelegt. Leer lassen, um ihn zu entfernen.",
+          "allow_write": "Aus: Die Integration liest nur und sendet nie einen Schreibbefehl. An: Heizen/Kühlen, Warmwasser und leiser Betrieb werden zu Schaltern. Jeder geschriebene Wert wird zurückgelesen und geprüft."
+        }
+      },
+      "write": {
+        "title": "Sollwerte",
+        "description": "Das Schreiben von Sollwerten und Betriebsart ist nicht für alle Geräte dieser Baureihe bestätigt. Manche Wärmepumpen lehnen diese Schreibbefehle ab. Dann erhalten Sie eine Fehlermeldung und einen Reparaturhinweis, und es wird nichts geändert.",
+        "data": {
+          "experimental_setpoints": "Sollwerte und Betriebsart schreiben (experimentell)"
+        },
+        "data_description": {
+          "experimental_setpoints": "An: Solltemperatur Kreis 1, Sollwertverschiebung Auto und Warmwasser-Solltemperatur werden zu Zahlenfeldern mit festen Grenzen, die Betriebsart wird zu einer Auswahl. Aus: Diese Werte bleiben Sensoren, die nur gelesen werden."
+        }
+      },
+      "setpoints": {
+        "title": "Schutz beim Schreiben der Sollwerte",
+        "description": "Diese Grenzen verhindern, dass Automationen zu oft in die Wärmepumpe schreiben.",
+        "data": {
+          "setpoint_interval": "Mindestabstand zwischen zwei Schreibvorgängen eines Sollwerts",
+          "setpoint_min_change": "Mindeständerung eines Sollwerts",
+          "climate": "Klima-Entität für Kreis 1 anlegen"
+        },
+        "data_description": {
+          "setpoint_interval": "Jeder Sollwert wird in dieser Zeit höchstens einmal geschrieben, 1 bis 240 Minuten. Beispiel: 15. Eine frühere Änderung wird mit einer Meldung abgelehnt.",
+          "setpoint_min_change": "Ein Sollwert wird nur geschrieben, wenn er sich um mindestens diesen Betrag vom aktuellen Wert unterscheidet, 0,5 bis 5 K. Beispiel: 1.",
+          "climate": "An: Eine zusätzliche Thermostat-Entität fasst Ein/Aus, Betriebsart und Solltemperatur von Kreis 1 zusammen. Sie nutzt dieselben Grenzen und Prüfungen."
         }
       }
     }
@@ -229,6 +257,53 @@
       "cop": {
         "name": "Leistungszahl (COP)"
       }
+    },
+    "switch": {
+      "heating_cooling_enabled": {
+        "name": "Heizen/Kühlen"
+      },
+      "dhw_enabled": {
+        "name": "Warmwasser"
+      },
+      "silent_mode": {
+        "name": "Leiser Betrieb"
+      }
+    },
+    "number": {
+      "target_temperature_circuit1": {
+        "name": "Solltemperatur Kreis 1"
+      },
+      "auto_mode_offset_circuit1": {
+        "name": "Sollwertverschiebung Auto Kreis 1"
+      },
+      "dhw_target_temperature": {
+        "name": "Warmwasser-Solltemperatur"
+      }
+    },
+    "select": {
+      "operation_mode": {
+        "name": "Betriebsart",
+        "state": {
+          "cool": "Kühlen",
+          "auto": "Auto",
+          "heat": "Heizen"
+        }
+      }
+    },
+    "climate": {
+      "circuit1": {
+        "name": "Heizkreis 1"
+      }
+    }
+  },
+  "issues": {
+    "write_mismatch": {
+      "title": "{name}: Ein geschriebener Wert wurde nicht übernommen",
+      "description": "Die Integration hat den Wert {expected} in das Register {register} geschrieben, zurückgelesen wurde aber {actual}. Die Wärmepumpe hat den Wert nicht übernommen, oder die Kabelfernbedienung hat ihn zurückgestellt. Prüfen Sie die Einstellung an der Fernbedienung der Wärmepumpe. Lässt sich dieses Register an Ihrem Gerät nicht schreiben, schalten Sie die Sollwerte oder den Schreibzugriff in den Optionen der Integration aus. Dieser Hinweis verschwindet beim nächsten erfolgreichen Schreiben dieses Registers."
+    },
+    "write_rejected": {
+      "title": "{name}: Die Wärmepumpe hat einen Schreibbefehl abgelehnt",
+      "description": "Die Wärmepumpe hat das Schreiben in das Register {register} mit dem Modbus-Fehler {code} beantwortet. Es wurde nichts geändert. Die Codes 1 bis 3 bedeuten, dass Ihr Gerät das Schreiben dieses Registers oder dieses Werts nicht zulässt. Schalten Sie dann die Sollwerte oder den Schreibzugriff in den Optionen der Integration aus. Dieser Hinweis verschwindet beim nächsten erfolgreichen Schreiben dieses Registers."
     }
   },
   "services": {
@@ -264,6 +339,27 @@
     },
     "entry_required": {
       "message": "Es sind mehrere Wärmepumpen eingerichtet. Wählen Sie im Feld „Wärmepumpe“ aus, von welcher gelesen wird."
+    },
+    "write_mismatch": {
+      "message": "Der Wert wurde nicht übernommen: {expected} in das Register {register} geschrieben, aber {actual} zurückgelesen. Prüfen Sie die Einstellung an der Fernbedienung der Wärmepumpe."
+    },
+    "write_rejected": {
+      "message": "Die Wärmepumpe hat das Schreiben in das Register {register} mit dem Modbus-Fehler {code} abgelehnt. Es wurde nichts geändert."
+    },
+    "write_failed": {
+      "message": "Das Register {register} konnte nicht geschrieben werden, weil die Wärmepumpe nicht geantwortet hat: {error}"
+    },
+    "setpoint_out_of_range": {
+      "message": "Der Wert {value} liegt außerhalb des erlaubten Bereichs von {min} bis {max}. Es wurde nichts geschrieben."
+    },
+    "setpoint_change_too_small": {
+      "message": "Der Sollwert wurde nicht geschrieben: Er weicht um weniger als {min_change} K vom aktuellen Wert {current} ab. Wählen Sie eine größere Änderung oder verringern Sie die Mindeständerung in den Optionen der Integration."
+    },
+    "setpoint_locked": {
+      "message": "Der Sollwert wurde nicht geschrieben: Er wurde in den letzten {minutes} Minuten bereits geschrieben. Das nächste Schreiben ist ab {time} Uhr möglich. Den Mindestabstand ändern Sie in den Optionen der Integration."
+    },
+    "invalid_option": {
+      "message": "Die Option {option} gibt es für diese Einstellung nicht."
     },
     "read_failed": {
       "message": "Das Register konnte nicht gelesen werden: {error}"

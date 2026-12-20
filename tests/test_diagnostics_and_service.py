@@ -38,6 +38,11 @@ async def test_diagnostics_raw_dump(
         {"type": "holding", "start": 0, "count": 10},
     ]
     assert result["poll"]["unsupported"] == {}
+    assert result["write"] == {
+        "writable": [],
+        "setpoint_interval_minutes": 15,
+        "setpoint_min_change": 1.0,
+    }
 
     registers = result["registers"]
     assert [row["address"] for row in registers["coil"]] == [0, 1, 2]

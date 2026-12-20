@@ -7,7 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import ThermaVConfigEntry, ThermaVCoordinator
-from .entity import ThermaVRegisterEntity
+from .entity import ThermaVRegisterEntity, async_remove_entities
 from .profiles import BinarySensorDef
 
 PARALLEL_UPDATES = 0
@@ -18,11 +18,17 @@ async def async_setup_entry(
     entry: ThermaVConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Create the binary sensors of the profile."""
+    """Create the binary sensors of the profile.
+
+    Coils that are shown as switches (write access) get no binary sensor.
+    """
     coordinator = entry.runtime_data
+    switch_keys = coordinator.switch_keys
+    async_remove_entities(hass, entry, "binary_sensor", switch_keys)
     async_add_entities(
         ThermaVBinarySensor(coordinator, definition)
         for definition in coordinator.profile.binary_sensors
+        if definition.key not in switch_keys
     )
 
 

@@ -2,9 +2,9 @@
 
 [Deutsche Fassung](README.de.md)
 
-A Home Assistant integration that reads an LG Therma V air-to-water heat pump via Modbus. It was developed for the Therma V R32 Monobloc HM121M U33 (12 kW, built 2021) with Modbus RTU on the outdoor unit.
+A Home Assistant integration that connects an LG Therma V air-to-water heat pump via Modbus. It was developed for the Therma V R32 Monobloc HM121M U33 (12 kW, built 2021) with Modbus RTU on the outdoor unit.
 
-**This version only reads.** It never sends a write request to the heat pump. Switching and set points are planned for a later version.
+**By default the integration only reads.** It never sends a write request to the heat pump unless you allow write access in the options.
 
 This is a private hobby project. It is not affiliated with LG Electronics.
 
@@ -24,6 +24,7 @@ This is a private hobby project. It is not affiliated with LG Electronics.
 - After a connection error all entities become unavailable and the integration reconnects with an increasing interval (up to 5 minutes)
 - Diagnostics with a raw dump of every register that was read
 - Service `lg_therma_v.read_register` to read any address for testing
+- Optional write access: switches for heating/cooling, hot water and silent mode; as an experimental option set points, operating mode and a climate entity. Every write is read back and checked
 - German and English
 
 ## Requirements
@@ -49,11 +50,34 @@ Some sources say that Modbus has to be enabled with DIP switches on the heat pum
 
 ## Setup
 
-1. Choose the connection type, the slave ID (1 to 247), the device profile and the poll interval.
+1. Choose the connection type, the slave ID (1 to 247), the device profile and the poll interval, and decide whether write access is allowed (off by default).
 2. Enter host and port of the gateway, or the serial port and baud rate.
 3. The integration tests the connection by reading the water outlet temperature (input register 3).
 
-The connection can be changed later with **Reconfigure**. Under **Configure** you set the poll interval and the electrical power sensor for the COP.
+The connection can be changed later with **Reconfigure**. Under **Configure** you set the poll interval, the electrical power sensor for the COP and the write access.
+
+## Write access
+
+Write access is off by default. It has three levels, each set under **Configure**:
+
+| Level | What you get | Registers |
+|---|---|---|
+| Allow write access | Switches for heating/cooling, hot water and silent mode | Coils 0 to 2 |
+| Set points and operating mode (experimental) | Number fields for the target temperature of circuit 1, the auto mode offset and the hot water target temperature; a selection for the operating mode | Holding registers 0, 2, 4, 8 |
+| Climate entity for circuit 1 | A thermostat entity that combines on/off, operating mode and target temperature | the same registers |
+
+A value that can be written is shown by one entity only: the switch replaces the binary sensor of the same coil, the number field replaces the sensor of the same set point.
+
+Writing the set points is marked as experimental because the sources do not agree whether this model series accepts it. Some users report write errors.
+
+These safeguards apply to every write:
+
+- **Only known addresses.** The integration writes only the addresses listed above, and only those of the levels you switched on. It writes one coil or one register at a time.
+- **Fixed limits.** Target temperature circuit 1: 30 to 50 °C (16 to 30 °C if the heat pump controls by room temperature). Auto mode offset: −5 to +5 K. Hot water: 40 to 60 °C. Values outside the limits are never sent.
+- **Read-back check.** After every write the value is read back. If it differs, or if the heat pump rejects the write, you get an error message and a repair notice. The entity keeps showing the value of the heat pump.
+- **Write lock for set points.** Each set point is written at most once every 15 minutes and only if it changes by at least 1 K. Both values can be changed in the options (1 to 240 minutes, 0.5 to 5 K). A change that comes too early or is too small is refused with a message and is not made up for later. Automations that adjust a set point should therefore not run more often than the lock allows.
+
+Switches and the operating mode have no write lock.
 
 ## Calculated sensors
 
@@ -86,7 +110,7 @@ If the heat pump rejects an address, the integration stops reading it, the affec
 
 ## Register map of the profile "Therma V R32 Monobloc (2021)"
 
-Addresses are counted from 0. The LG manual counts from 1 with a leading type digit: manual number 30013 is input register 12. Measurements are read as input registers, settings as holding registers.
+Addresses are counted from 0. The LG manual counts from 1 with a leading type digit: manual number 30013 is input register 12. Measurements are read as input registers, settings as holding registers. Only coils 0 to 2 and holding registers 0, 2, 4 and 8 can be written, and only with write access.
 
 | Type | Address | Content | Scale | Sources |
 |---|---|---|---|---|

@@ -13,12 +13,17 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.lg_therma_v.const import (
+    CONF_ALLOW_WRITE,
     CONF_BAUDRATE,
+    CONF_CLIMATE,
     CONF_CONNECTION_TYPE,
+    CONF_EXPERIMENTAL_SETPOINTS,
     CONF_POWER_SENSOR,
     CONF_PROFILE,
     CONF_SCAN_INTERVAL,
     CONF_SERIAL_PORT,
+    CONF_SETPOINT_INTERVAL,
+    CONF_SETPOINT_MIN_CHANGE,
     CONF_SLAVE_ID,
     CONNECTION_RTU_OVER_TCP,
     CONNECTION_SERIAL,
@@ -77,7 +82,8 @@ async def test_user_flow_modbus_tcp(
         CONF_HOST: HOST,
         CONF_PORT: 502,
     }
-    assert result["options"] == {CONF_SCAN_INTERVAL: 45}
+    # write access is off unless it was switched on
+    assert result["options"] == {CONF_SCAN_INTERVAL: 45, CONF_ALLOW_WRITE: False}
 
     # exactly one request: input register 3 (water outlet temperature)
     assert heat_pump.reads == [("input", 3, 1, 1)]
@@ -214,8 +220,9 @@ async def test_reconfigure_flow(
     result = await loaded_entry.start_reconfigure_flow(hass)
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "user"
-    # the poll interval lives in the options, not in the reconfigure flow
+    # poll interval and write access live in the options, not in this flow
     assert CONF_SCAN_INTERVAL not in result["data_schema"].schema
+    assert CONF_ALLOW_WRITE not in result["data_schema"].schema
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
@@ -283,6 +290,7 @@ async def test_options_flow(
     assert loaded_entry.options == {
         CONF_SCAN_INTERVAL: 60,
         CONF_POWER_SENSOR: "sensor.heat_pump_power",
+        CONF_ALLOW_WRITE: False,
     }
     # the entry was reloaded with the new interval
     assert loaded_entry.runtime_data.update_interval.total_seconds() == 60
@@ -292,4 +300,116 @@ async def test_options_flow(
         result["flow_id"], {CONF_SCAN_INTERVAL: 20}
     )
     await hass.async_block_till_done()
-    assert loaded_entry.options == {CONF_SCAN_INTERVAL: 20}
+    assert loaded_entry.options == {CONF_SCAN_INTERVAL: 20, CONF_ALLOW_WRITE: False}
+
+
+async def test_user_flow_with_write_access(
+    hass: HomeAssistant, heat_pump: FakeHeatPump
+) -> None:
+    """Write access can be switched on during setup; it is stored as an option."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            CONF_CONNECTION_TYPE: CONNECTION_TCP,
+            CONF_SLAVE_ID: 1,
+            CONF_PROFILE: PROFILE,
+            CONF_SCAN_INTERVAL: 30,
+            CONF_ALLOW_WRITE: True,
+        },
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: HOST, CONF_PORT: 502}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["options"] == {CONF_SCAN_INTERVAL: 30, CONF_ALLOW_WRITE: True}
+    # setting up never writes
+    assert heat_pump.writes == []
+
+
+async def test_options_flow_write_access_only(
+    hass: HomeAssistant, heat_pump: FakeHeatPump, loaded_entry: MockConfigEntry
+) -> None:
+    """With write access the set points are asked; declining ends the flow."""
+    result = await hass.config_entries.options.async_init(loaded_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_SCAN_INTERVAL: 30, CONF_ALLOW_WRITE: True}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "write"
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_EXPERIMENTAL_SETPOINTS: False}
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert loaded_entry.options == {
+        CONF_SCAN_INTERVAL: 30,
+        CONF_ALLOW_WRITE: True,
+        CONF_EXPERIMENTAL_SETPOINTS: False,
+    }
+    assert heat_pump.writes == []
+
+
+async def test_options_flow_set_points(
+    hass: HomeAssistant, heat_pump: FakeHeatPump, loaded_entry: MockConfigEntry
+) -> None:
+    """With the set points allowed, lock, minimum change and climate are asked."""
+    result = await hass.config_entries.options.async_init(loaded_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_SCAN_INTERVAL: 30, CONF_ALLOW_WRITE: True}
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_EXPERIMENTAL_SETPOINTS: True}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "setpoints"
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_SETPOINT_INTERVAL: 30,
+            CONF_SETPOINT_MIN_CHANGE: 2,
+            CONF_CLIMATE: True,
+        },
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert loaded_entry.options == {
+        CONF_SCAN_INTERVAL: 30,
+        CONF_ALLOW_WRITE: True,
+        CONF_EXPERIMENTAL_SETPOINTS: True,
+        CONF_SETPOINT_INTERVAL: 30,
+        CONF_SETPOINT_MIN_CHANGE: 2.0,
+        CONF_CLIMATE: True,
+    }
+    settings = loaded_entry.runtime_data.write_settings
+    assert settings.setpoints is True
+    assert settings.climate is True
+    assert settings.setpoint_interval.total_seconds() == 30 * 60
+    assert settings.setpoint_min_change == 2.0
+
+    # the forms are prefilled with the stored values
+    result = await hass.config_entries.options.async_init(loaded_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_SCAN_INTERVAL: 30}
+    )
+    assert result["step_id"] == "write"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert result["step_id"] == "setpoints"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    await hass.async_block_till_done()
+    assert loaded_entry.options[CONF_SETPOINT_INTERVAL] == 30
+    assert loaded_entry.options[CONF_CLIMATE] is True
+
+    # switching write access off drops everything below it
+    result = await hass.config_entries.options.async_init(loaded_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_SCAN_INTERVAL: 30, CONF_ALLOW_WRITE: False}
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert loaded_entry.options == {CONF_SCAN_INTERVAL: 30, CONF_ALLOW_WRITE: False}
+    assert heat_pump.writes == []

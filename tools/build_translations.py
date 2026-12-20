@@ -1,5 +1,7 @@
 """Build translations/en.json and translations/de.json from one table.
 
+Version 1.1.0 (2026-12-20): texts for write access (options, switch, number,
+    select, climate, repair issues, error messages).
 Version 1.0.0 (2026-12-20): first version.
 
 Keeping both languages side by side makes sure that no key is missing in
@@ -21,14 +23,15 @@ T: dict[str, Any] = {
             "user": {
                 "title": ("LG Therma V (Modbus)", "LG Therma V (Modbus)"),
                 "description": (
-                    "Connect an LG Therma V heat pump via Modbus. This version only reads values and never sends a write request to the heat pump.",
-                    "Binden Sie eine LG-Therma-V-Wärmepumpe über Modbus an. Diese Version liest nur Werte und sendet nie einen Schreibbefehl an die Wärmepumpe.",
+                    "Connect an LG Therma V heat pump via Modbus. Without write access the integration only reads values and never sends a write request to the heat pump.",
+                    "Binden Sie eine LG-Therma-V-Wärmepumpe über Modbus an. Ohne Schreibzugriff liest die Integration nur Werte und sendet nie einen Schreibbefehl an die Wärmepumpe.",
                 ),
                 "data": {
                     "connection_type": ("Connection type", "Verbindungsart"),
                     "slave_id": ("Slave ID", "Slave-ID"),
                     "profile": ("Device profile", "Geräteprofil"),
                     "scan_interval": ("Poll interval", "Abfrageintervall"),
+                    "allow_write": ("Allow write access", "Schreibzugriff erlauben"),
                 },
                 "data_description": {
                     "connection_type": (
@@ -46,6 +49,10 @@ T: dict[str, Any] = {
                     "scan_interval": (
                         "How often all values are read, 10 to 120 seconds. Example: 30. Short intervals put more load on the heat pump's bus.",
                         "So oft werden alle Werte gelesen, 10 bis 120 Sekunden. Beispiel: 30. Kurze Intervalle belasten den Bus der Wärmepumpe stärker.",
+                    ),
+                    "allow_write": (
+                        "Off: the integration only reads. On: heating/cooling, hot water and silent mode become switches. Recommended: leave it off until you have checked the values that are read. You can change this later in the options.",
+                        "Aus: Die Integration liest nur. An: Heizen/Kühlen, Warmwasser und leiser Betrieb werden zu Schaltern. Empfehlung: erst ausgeschaltet lassen, bis Sie die gelesenen Werte geprüft haben. Sie können das später in den Optionen ändern.",
                     ),
                 },
             },
@@ -127,6 +134,7 @@ T: dict[str, Any] = {
                         "Electrical power sensor (optional)",
                         "Sensor für elektrische Leistung (optional)",
                     ),
+                    "allow_write": ("Allow write access", "Schreibzugriff erlauben"),
                 },
                 "data_description": {
                     "scan_interval": (
@@ -137,8 +145,69 @@ T: dict[str, Any] = {
                         "Sensor that measures the electrical power of the heat pump, for example a power meter. If set, the COP sensor is created. Leave empty to remove it.",
                         "Sensor, der die elektrische Leistung der Wärmepumpe misst, zum Beispiel ein Stromzähler. Ist er gesetzt, wird der Sensor für die Leistungszahl (COP) angelegt. Leer lassen, um ihn zu entfernen.",
                     ),
+                    "allow_write": (
+                        "Off: the integration only reads and never sends a write request. On: heating/cooling, hot water and silent mode become switches. Every write is read back and checked.",
+                        "Aus: Die Integration liest nur und sendet nie einen Schreibbefehl. An: Heizen/Kühlen, Warmwasser und leiser Betrieb werden zu Schaltern. Jeder geschriebene Wert wird zurückgelesen und geprüft.",
+                    ),
                 },
-            }
+            },
+            "write": {
+                "title": ("Set points", "Sollwerte"),
+                "description": (
+                    "Writing set points and the operating mode is not confirmed for all devices of this series. Some heat pumps reject these writes. If that happens, you get an error message and a repair notice, and nothing is changed.",
+                    "Das Schreiben von Sollwerten und Betriebsart ist nicht für alle Geräte dieser Baureihe bestätigt. Manche Wärmepumpen lehnen diese Schreibbefehle ab. Dann erhalten Sie eine Fehlermeldung und einen Reparaturhinweis, und es wird nichts geändert.",
+                ),
+                "data": {
+                    "experimental_setpoints": (
+                        "Allow writing set points and operating mode (experimental)",
+                        "Sollwerte und Betriebsart schreiben (experimentell)",
+                    ),
+                },
+                "data_description": {
+                    "experimental_setpoints": (
+                        "On: target temperature circuit 1, auto mode offset and hot water target temperature become number fields with fixed limits, the operating mode becomes a selection. Off: these values stay read-only sensors.",
+                        "An: Solltemperatur Kreis 1, Sollwertverschiebung Auto und Warmwasser-Solltemperatur werden zu Zahlenfeldern mit festen Grenzen, die Betriebsart wird zu einer Auswahl. Aus: Diese Werte bleiben Sensoren, die nur gelesen werden.",
+                    ),
+                },
+            },
+            "setpoints": {
+                "title": (
+                    "Protection when writing set points",
+                    "Schutz beim Schreiben der Sollwerte",
+                ),
+                "description": (
+                    "These limits keep automations from writing to the heat pump too often.",
+                    "Diese Grenzen verhindern, dass Automationen zu oft in die Wärmepumpe schreiben.",
+                ),
+                "data": {
+                    "setpoint_interval": (
+                        "Minimum time between two writes of a set point",
+                        "Mindestabstand zwischen zwei Schreibvorgängen eines Sollwerts",
+                    ),
+                    "setpoint_min_change": (
+                        "Minimum change of a set point",
+                        "Mindeständerung eines Sollwerts",
+                    ),
+                    "climate": (
+                        "Create a climate entity for circuit 1",
+                        "Klima-Entität für Kreis 1 anlegen",
+                    ),
+                },
+                "data_description": {
+                    "setpoint_interval": (
+                        "Each set point is written at most once in this time, 1 to 240 minutes. Example: 15. An earlier change is refused with a message.",
+                        "Jeder Sollwert wird in dieser Zeit höchstens einmal geschrieben, 1 bis 240 Minuten. Beispiel: 15. Eine frühere Änderung wird mit einer Meldung abgelehnt.",
+                    ),
+                    "setpoint_min_change": (
+                        "A set point is only written if it differs from the current value by at least this much, 0.5 to 5 K. Example: 1.",
+                        "Ein Sollwert wird nur geschrieben, wenn er sich um mindestens diesen Betrag vom aktuellen Wert unterscheidet, 0,5 bis 5 K. Beispiel: 1.",
+                    ),
+                    "climate": (
+                        "On: an additional thermostat entity combines on/off, operating mode and target temperature of circuit 1. It uses the same limits and checks.",
+                        "An: Eine zusätzliche Thermostat-Entität fasst Ein/Aus, Betriebsart und Solltemperatur von Kreis 1 zusammen. Sie nutzt dieselben Grenzen und Prüfungen.",
+                    ),
+                },
+            },
         }
     },
     "selector": {
@@ -274,6 +343,60 @@ T: dict[str, Any] = {
             "extracted_energy": {"name": ("Heat extracted", "Entnommene Wärme")},
             "cop": {"name": ("COP", "Leistungszahl (COP)")},
         },
+        "switch": {
+            "heating_cooling_enabled": {"name": ("Heating/cooling", "Heizen/Kühlen")},
+            "dhw_enabled": {"name": ("Hot water", "Warmwasser")},
+            "silent_mode": {"name": ("Silent mode", "Leiser Betrieb")},
+        },
+        "number": {
+            "target_temperature_circuit1": {
+                "name": ("Target temperature circuit 1", "Solltemperatur Kreis 1")
+            },
+            "auto_mode_offset_circuit1": {
+                "name": (
+                    "Auto mode offset circuit 1",
+                    "Sollwertverschiebung Auto Kreis 1",
+                )
+            },
+            "dhw_target_temperature": {
+                "name": ("Hot water target temperature", "Warmwasser-Solltemperatur")
+            },
+        },
+        "select": {
+            "operation_mode": {
+                "name": ("Operating mode", "Betriebsart"),
+                "state": {
+                    "cool": ("Cooling", "Kühlen"),
+                    "auto": ("Auto", "Auto"),
+                    "heat": ("Heating", "Heizen"),
+                },
+            },
+        },
+        "climate": {
+            "circuit1": {"name": ("Circuit 1", "Heizkreis 1")},
+        },
+    },
+    "issues": {
+        "write_mismatch": {
+            "title": (
+                "{name}: a written value was not accepted",
+                "{name}: Ein geschriebener Wert wurde nicht übernommen",
+            ),
+            "description": (
+                "The integration wrote the value {expected} to register {register}, but read back {actual}. The heat pump did not accept the value, or its wired remote changed it back. Check the setting on the remote of the heat pump. If this register cannot be written on your device, switch off the set points or the write access in the options of the integration. This notice disappears with the next successful write of this register.",
+                "Die Integration hat den Wert {expected} in das Register {register} geschrieben, zurückgelesen wurde aber {actual}. Die Wärmepumpe hat den Wert nicht übernommen, oder die Kabelfernbedienung hat ihn zurückgestellt. Prüfen Sie die Einstellung an der Fernbedienung der Wärmepumpe. Lässt sich dieses Register an Ihrem Gerät nicht schreiben, schalten Sie die Sollwerte oder den Schreibzugriff in den Optionen der Integration aus. Dieser Hinweis verschwindet beim nächsten erfolgreichen Schreiben dieses Registers.",
+            ),
+        },
+        "write_rejected": {
+            "title": (
+                "{name}: the heat pump rejected a write",
+                "{name}: Die Wärmepumpe hat einen Schreibbefehl abgelehnt",
+            ),
+            "description": (
+                "The heat pump answered the write to register {register} with Modbus error {code}. Nothing was changed. Codes 1 to 3 mean that your device does not allow writing this register or this value. In that case switch off the set points or the write access in the options of the integration. This notice disappears with the next successful write of this register.",
+                "Die Wärmepumpe hat das Schreiben in das Register {register} mit dem Modbus-Fehler {code} beantwortet. Es wurde nichts geändert. Die Codes 1 bis 3 bedeuten, dass Ihr Gerät das Schreiben dieses Registers oder dieses Werts nicht zulässt. Schalten Sie dann die Sollwerte oder den Schreibzugriff in den Optionen der Integration aus. Dieser Hinweis verschwindet beim nächsten erfolgreichen Schreiben dieses Registers.",
+            ),
+        },
     },
     "services": {
         "read_register": {
@@ -331,6 +454,48 @@ T: dict[str, Any] = {
             "message": (
                 "More than one heat pump is set up. Select the heat pump in the field 'Heat pump'.",
                 "Es sind mehrere Wärmepumpen eingerichtet. Wählen Sie im Feld „Wärmepumpe“ aus, von welcher gelesen wird.",
+            )
+        },
+        "write_mismatch": {
+            "message": (
+                "The value was not accepted: wrote {expected} to register {register}, but read back {actual}. Check the setting on the remote of the heat pump.",
+                "Der Wert wurde nicht übernommen: {expected} in das Register {register} geschrieben, aber {actual} zurückgelesen. Prüfen Sie die Einstellung an der Fernbedienung der Wärmepumpe.",
+            )
+        },
+        "write_rejected": {
+            "message": (
+                "The heat pump rejected the write to register {register} with Modbus error {code}. Nothing was changed.",
+                "Die Wärmepumpe hat das Schreiben in das Register {register} mit dem Modbus-Fehler {code} abgelehnt. Es wurde nichts geändert.",
+            )
+        },
+        "write_failed": {
+            "message": (
+                "Register {register} could not be written because the heat pump did not answer: {error}",
+                "Das Register {register} konnte nicht geschrieben werden, weil die Wärmepumpe nicht geantwortet hat: {error}",
+            )
+        },
+        "setpoint_out_of_range": {
+            "message": (
+                "The value {value} is outside the allowed range of {min} to {max}. Nothing was written.",
+                "Der Wert {value} liegt außerhalb des erlaubten Bereichs von {min} bis {max}. Es wurde nichts geschrieben.",
+            )
+        },
+        "setpoint_change_too_small": {
+            "message": (
+                "The set point was not written: it differs from the current value {current} by less than {min_change} K. Choose a larger change, or lower the minimum change in the options of the integration.",
+                "Der Sollwert wurde nicht geschrieben: Er weicht um weniger als {min_change} K vom aktuellen Wert {current} ab. Wählen Sie eine größere Änderung oder verringern Sie die Mindeständerung in den Optionen der Integration.",
+            )
+        },
+        "setpoint_locked": {
+            "message": (
+                "The set point was not written: it was already written within the last {minutes} minutes. The next write is possible from {time}. You can change the minimum time in the options of the integration.",
+                "Der Sollwert wurde nicht geschrieben: Er wurde in den letzten {minutes} Minuten bereits geschrieben. Das nächste Schreiben ist ab {time} Uhr möglich. Den Mindestabstand ändern Sie in den Optionen der Integration.",
+            )
+        },
+        "invalid_option": {
+            "message": (
+                "The option {option} does not exist for this setting.",
+                "Die Option {option} gibt es für diese Einstellung nicht.",
             )
         },
         "read_failed": {
