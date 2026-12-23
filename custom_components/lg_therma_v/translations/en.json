@@ -55,17 +55,24 @@
     }
   },
   "options": {
+    "error": {
+      "one_flow_source": "Select either a flow rate sensor or a fixed flow rate, not both. Clear one of the two fields."
+    },
     "step": {
       "init": {
         "title": "Options",
         "data": {
           "scan_interval": "Poll interval",
           "power_sensor": "Electrical power sensor (optional)",
+          "flow_sensor": "Flow rate sensor (optional)",
+          "fixed_flow_rate": "Fixed flow rate (optional)",
           "allow_write": "Allow write access"
         },
         "data_description": {
           "scan_interval": "How often all values are read, 10 to 120 seconds. Example: 30. Short intervals put more load on the heat pump's bus.",
           "power_sensor": "Sensor that measures the electrical power of the heat pump, for example a power meter. If set, the COP sensor is created. Leave empty to remove it.",
+          "flow_sensor": "Only needed if the heat pump does not report a flow rate. Sensor that measures the water flow of the heat pump, for example a heat meter. It replaces the value of the heat pump in the calculation of thermal power, energy and COP. Leave empty to use the value of the heat pump.",
+          "fixed_flow_rate": "Only needed if the heat pump does not report a flow rate and you have no sensor for it, 1 to 100 l/min. Example: 20. It applies while the water pump runs. Thermal power, energy and COP are then only approximate values.",
           "allow_write": "Off: the integration only reads and never sends a write request. On: heating/cooling, hot water and silent mode become switches. Every write is read back and checked."
         }
       },
@@ -195,6 +202,18 @@
       },
       "water_pressure": {
         "name": "Water pressure"
+      },
+      "refrigerant_pipe_inlet_temperature": {
+        "name": "Refrigerant pipe inlet temperature"
+      },
+      "refrigerant_pipe_outlet_temperature": {
+        "name": "Refrigerant pipe outlet temperature"
+      },
+      "evaporator_inlet_temperature": {
+        "name": "Evaporator inlet temperature"
+      },
+      "evaporator_outlet_temperature": {
+        "name": "Evaporator outlet temperature"
       },
       "suction_temperature": {
         "name": "Suction gas temperature"

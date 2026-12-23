@@ -32,7 +32,7 @@ async def test_diagnostics_raw_dump(
     hass: HomeAssistant, heat_pump: FakeHeatPump, loaded_entry: MockConfigEntry
 ) -> None:
     """The dump lists every register that was read, raw and decoded."""
-    heat_pump.registers["input"][20] = 4321  # a register without an entity
+    heat_pump.registers["input"][11] = 4321  # a register without an entity
     await loaded_entry.runtime_data.async_refresh()
     result = await async_get_config_entry_diagnostics(hass, loaded_entry)
 
@@ -69,8 +69,8 @@ async def test_diagnostics_raw_dump(
         "value": -5.0,
     }
     # registers without an entity are part of the dump as raw values
-    assert inputs[20] == {
-        "address": 20,
+    assert inputs[11] == {
+        "address": 11,
         "raw": 4321,
         "raw_signed": 4321,
         "raw_hex": "0x10E1",

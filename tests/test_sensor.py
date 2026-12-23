@@ -12,7 +12,12 @@ from pytest_homeassistant.common import (
     mock_restore_cache_with_extra_data,
 )
 
-from custom_components.lg_therma_v.const import CONF_POWER_SENSOR, CONF_SCAN_INTERVAL
+from custom_components.lg_therma_v.const import (
+    CONF_FIXED_FLOW_RATE,
+    CONF_FLOW_SENSOR,
+    CONF_POWER_SENSOR,
+    CONF_SCAN_INTERVAL,
+)
 from custom_components.lg_therma_v.coordinator import thermal_power_kw
 
 from .common import advance, entity_id, state_of
@@ -255,3 +260,146 @@ async def test_disabled_by_default_entities(
     ):
         entry = registry.async_get(entity_id(hass, loaded_entry, platform, key))
         assert entry.disabled_by is None
+
+
+async def _setup_with(
+    hass: HomeAssistant, entry: MockConfigEntry, **options: object
+) -> None:
+    """Set up the entry with additional options."""
+    hass.config_entries.async_update_entry(
+        entry, options={CONF_SCAN_INTERVAL: 30, **options}
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_zero_flow_and_pressure_are_unknown_while_the_pump_runs(
+    hass: HomeAssistant,
+    heat_pump: FakeHeatPump,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A unit that does not provide flow and pressure shows no false 0."""
+    heat_pump.registers["input"].update({8: 0, 13: 0})
+    await _setup_with(hass, config_entry)
+    await advance(hass, freezer, 30)
+    for key in (
+        "flow_rate",
+        "water_pressure",
+        "thermal_power",
+        "thermal_energy",
+        "extracted_energy",
+    ):
+        assert state_of(hass, config_entry, "sensor", key) == STATE_UNKNOWN
+    # the pump itself is reported
+    assert state_of(hass, config_entry, "binary_sensor", "water_pump") == "on"
+
+    # with the pump off, 0 l/min is a real value
+    heat_pump.registers["discrete"][1] = 0
+    await advance(hass, freezer, 30)
+    assert state_of(hass, config_entry, "binary_sensor", "water_pump") == "off"
+    assert float(state_of(hass, config_entry, "sensor", "flow_rate")) == 0
+    assert float(state_of(hass, config_entry, "sensor", "thermal_power")) == 0
+
+
+async def test_energy_counter_keeps_its_value_without_flow(
+    hass: HomeAssistant,
+    heat_pump: FakeHeatPump,
+    loaded_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A counter that already has a value never becomes unknown."""
+    await advance(hass, freezer, 30)
+    before = state_of(hass, loaded_entry, "sensor", "thermal_energy")
+    assert float(before) > 0
+    heat_pump.registers["input"][8] = 0
+    await advance(hass, freezer, 30)
+    assert state_of(hass, loaded_entry, "sensor", "thermal_power") == STATE_UNKNOWN
+    assert state_of(hass, loaded_entry, "sensor", "thermal_energy") == before
+
+
+async def test_fixed_flow_rate(
+    hass: HomeAssistant,
+    heat_pump: FakeHeatPump,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The fixed flow rate counts while the pump runs, and only then."""
+    heat_pump.registers["input"][8] = 0
+    await _setup_with(hass, config_entry, **{CONF_FIXED_FLOW_RATE: 20.0})
+    assert float(
+        state_of(hass, config_entry, "sensor", "thermal_power")
+    ) == pytest.approx(POWER, abs=1e-3)
+    # the entity keeps showing what the heat pump reports
+    assert state_of(hass, config_entry, "sensor", "flow_rate") == STATE_UNKNOWN
+
+    await advance(hass, freezer, 30)
+    assert float(
+        state_of(hass, config_entry, "sensor", "thermal_energy")
+    ) == pytest.approx(POWER * 30 / 3600, abs=1e-4)
+
+    heat_pump.registers["discrete"][1] = 0
+    await advance(hass, freezer, 30)
+    assert float(state_of(hass, config_entry, "sensor", "thermal_power")) == 0
+
+    # pump state not readable: no guess
+    heat_pump.illegal.add(("discrete", 1))
+    await advance(hass, freezer, 30)
+    assert state_of(hass, config_entry, "sensor", "thermal_power") == STATE_UNKNOWN
+
+
+@pytest.mark.parametrize(
+    ("flow_state", "unit", "expected"),
+    [
+        ("20", "L/min", POWER),
+        ("1.2", "m³/h", POWER),
+        ("0", "L/min", 0),
+        ("-3", "L/min", None),
+        ("nan", "L/min", None),
+        ("abc", "L/min", None),
+        ("unavailable", "L/min", None),
+        ("20", "bar", None),
+        ("20", None, None),
+    ],
+)
+async def test_external_flow_sensor(
+    hass: HomeAssistant,
+    heat_pump: FakeHeatPump,
+    config_entry: MockConfigEntry,
+    flow_state: str,
+    unit: str | None,
+    expected: float | None,
+) -> None:
+    """The external sensor replaces the heat pump's value, also if it is invalid."""
+    attributes = {"unit_of_measurement": unit} if unit else {}
+    hass.states.async_set("sensor.flow", flow_state, attributes)
+    await _setup_with(hass, config_entry, **{CONF_FLOW_SENSOR: "sensor.flow"})
+    state = state_of(hass, config_entry, "sensor", "thermal_power")
+    if expected is None:
+        assert state == STATE_UNKNOWN
+    else:
+        assert float(state) == pytest.approx(expected, abs=1e-3)
+
+
+async def test_missing_external_flow_sensor(
+    hass: HomeAssistant, heat_pump: FakeHeatPump, config_entry: MockConfigEntry
+) -> None:
+    """A flow sensor that does not exist gives no thermal power."""
+    await _setup_with(hass, config_entry, **{CONF_FLOW_SENSOR: "sensor.gone"})
+    assert state_of(hass, config_entry, "sensor", "thermal_power") == STATE_UNKNOWN
+
+
+async def test_values_of_the_refrigerant_circuit_and_missing_room_sensor(
+    hass: HomeAssistant, heat_pump: FakeHeatPump, loaded_entry: MockConfigEntry
+) -> None:
+    """Input 16, 17, 20 and 21 are temperatures; -56 °C is no room temperature."""
+    heat_pump.registers["input"].update(
+        {10: 0x10000 - 560, 16: 340, 17: 380, 20: 10, 21: 0x10000 - 15}
+    )
+    await loaded_entry.runtime_data.async_refresh()
+    values = loaded_entry.runtime_data.data.values
+    assert values["circuit2_room_temperature"] is None
+    assert values["refrigerant_pipe_inlet_temperature"] == 34.0
+    assert values["refrigerant_pipe_outlet_temperature"] == 38.0
+    assert values["evaporator_inlet_temperature"] == 1.0
+    assert values["evaporator_outlet_temperature"] == -1.5

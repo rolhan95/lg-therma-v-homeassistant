@@ -3,6 +3,11 @@
 ## Unreleased
 
 - Logo of the integration for light and dark themes, next to the icon
+- A flow rate of 0 while the water pump runs and a water pressure of 0 are shown as "unknown", because the heat pump does not provide the value; thermal power and energy no longer show 0 in this case
+- New options for heat pumps without a flow rate: a sensor that measures the flow, or a fixed flow rate
+- Room temperatures of -40 °C or lower are shown as "unknown" (sensor not connected)
+- Four more temperatures of the refrigerant circuit, disabled by default
+- Diagnostics additionally show the flow rate used for the calculation and where it comes from
 
 ## 0.1.1 – 2026-12-20
 
@@ -33,6 +38,15 @@ First release. By default the integration only reads and never sends a write req
 - German and English translations
 
 ---
+
+## Unveröffentlicht
+
+- Logo der Integration für helles und dunkles Design, zusätzlich zum Symbol
+- Durchfluss 0 bei laufender Wasserpumpe und Wasserdruck 0 werden als „unbekannt“ angezeigt, weil die Wärmepumpe den Wert nicht liefert; Wärmeleistung und Energie zeigen dann nicht mehr 0
+- Neue Optionen für Wärmepumpen ohne Durchflusswert: ein Sensor, der den Durchfluss misst, oder ein fester Durchfluss
+- Raumtemperaturen von -40 °C oder weniger werden als „unbekannt“ angezeigt (Fühler nicht angeschlossen)
+- Vier weitere Temperaturen des Kältekreises, standardmäßig deaktiviert
+- Die Diagnose zeigt zusätzlich den für die Berechnung verwendeten Durchfluss und seine Herkunft
 
 ## 0.1.1 – 20.12.2026
 

@@ -1,5 +1,7 @@
 """Build translations/en.json and translations/de.json from one table.
 
+Version 1.3.0 (2026-12-23): options for the flow rate, names of four sensors of
+    the refrigerant circuit.
 Version 1.2.0 (2026-12-20): error message when a read_register call is refused
     because another one is still running.
 Version 1.1.0 (2026-12-20): texts for write access (options, switch, number,
@@ -127,6 +129,12 @@ T: dict[str, Any] = {
         },
     },
     "options": {
+        "error": {
+            "one_flow_source": (
+                "Select either a flow rate sensor or a fixed flow rate, not both. Clear one of the two fields.",
+                "Wählen Sie entweder einen Sensor für den Durchfluss oder einen festen Durchfluss, nicht beides. Leeren Sie eines der beiden Felder.",
+            )
+        },
         "step": {
             "init": {
                 "title": ("Options", "Optionen"),
@@ -135,6 +143,14 @@ T: dict[str, Any] = {
                     "power_sensor": (
                         "Electrical power sensor (optional)",
                         "Sensor für elektrische Leistung (optional)",
+                    ),
+                    "flow_sensor": (
+                        "Flow rate sensor (optional)",
+                        "Sensor für den Durchfluss (optional)",
+                    ),
+                    "fixed_flow_rate": (
+                        "Fixed flow rate (optional)",
+                        "Fester Durchfluss (optional)",
                     ),
                     "allow_write": ("Allow write access", "Schreibzugriff erlauben"),
                 },
@@ -146,6 +162,14 @@ T: dict[str, Any] = {
                     "power_sensor": (
                         "Sensor that measures the electrical power of the heat pump, for example a power meter. If set, the COP sensor is created. Leave empty to remove it.",
                         "Sensor, der die elektrische Leistung der Wärmepumpe misst, zum Beispiel ein Stromzähler. Ist er gesetzt, wird der Sensor für die Leistungszahl (COP) angelegt. Leer lassen, um ihn zu entfernen.",
+                    ),
+                    "flow_sensor": (
+                        "Only needed if the heat pump does not report a flow rate. Sensor that measures the water flow of the heat pump, for example a heat meter. It replaces the value of the heat pump in the calculation of thermal power, energy and COP. Leave empty to use the value of the heat pump.",
+                        "Nur nötig, wenn die Wärmepumpe keinen Durchfluss meldet. Sensor, der den Wasserdurchfluss der Wärmepumpe misst, zum Beispiel ein Wärmemengenzähler. Er ersetzt den Wert der Wärmepumpe bei der Berechnung von Wärmeleistung, Energie und Leistungszahl. Leer lassen, um den Wert der Wärmepumpe zu verwenden.",
+                    ),
+                    "fixed_flow_rate": (
+                        "Only needed if the heat pump does not report a flow rate and you have no sensor for it, 1 to 100 l/min. Example: 20. It applies while the water pump runs. Thermal power, energy and COP are then only approximate values.",
+                        "Nur nötig, wenn die Wärmepumpe keinen Durchfluss meldet und Sie keinen Sensor dafür haben, 1 bis 100 l/min. Beispiel: 20. Er gilt, solange die Wasserpumpe läuft. Wärmeleistung, Energie und Leistungszahl sind dann nur Näherungswerte.",
                     ),
                     "allow_write": (
                         "Off: the integration only reads and never sends a write request. On: heating/cooling, hot water and silent mode become switches. Every write is read back and checked.",
@@ -210,7 +234,7 @@ T: dict[str, Any] = {
                     ),
                 },
             },
-        }
+        },
     },
     "selector": {
         "connection_type": {
@@ -287,6 +311,30 @@ T: dict[str, Any] = {
             },
             "outdoor_temperature": {"name": ("Outdoor temperature", "Außentemperatur")},
             "water_pressure": {"name": ("Water pressure", "Wasserdruck")},
+            "refrigerant_pipe_inlet_temperature": {
+                "name": (
+                    "Refrigerant pipe inlet temperature",
+                    "Kältemittelleitung Eintritt",
+                )
+            },
+            "refrigerant_pipe_outlet_temperature": {
+                "name": (
+                    "Refrigerant pipe outlet temperature",
+                    "Kältemittelleitung Austritt",
+                )
+            },
+            "evaporator_inlet_temperature": {
+                "name": (
+                    "Evaporator inlet temperature",
+                    "Verdampfertemperatur Eintritt",
+                )
+            },
+            "evaporator_outlet_temperature": {
+                "name": (
+                    "Evaporator outlet temperature",
+                    "Verdampfertemperatur Austritt",
+                )
+            },
             "suction_temperature": {
                 "name": ("Suction gas temperature", "Sauggastemperatur")
             },

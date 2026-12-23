@@ -25,9 +25,12 @@ How sure the sources are:
   converts to rpm), the scale of input 22/23, the meaning of holding 1
   (control method here, one source says DHW set point) and the value table
   of holding 9
-* input 16, 17, 20 and 21 are named differently by every source. They are
-  read (they are part of a block) and appear in the diagnostics dump, but
-  get no entity.
+* input 16, 17, 20 and 21 are named differently by the sources. The names
+  used here (refrigerant pipe, evaporator) fit the values of a real unit but
+  are not confirmed, so the entities are disabled by default.
+
+Some units answer input 8 (flow rate) and input 13 (water pressure) with 0
+although water circulates. Such a 0 is shown as "unknown".
 
 Writing: reading and writing of coils 0-2 is confirmed by all sources.
 Writing of holding registers is not: some users report write errors for
@@ -72,6 +75,8 @@ HOLDING = RegisterType.HOLDING
 
 # A temperature at or below this value means "sensor not connected".
 _SENSOR_FAULT_LIMIT = -64.9
+# Room sensors that are not connected were also seen at about -57 °C.
+_ROOM_SENSOR_FAULT_LIMIT = -40.0
 
 
 def _temperature(
@@ -81,6 +86,7 @@ def _temperature(
     *,
     entity_category: EntityCategory | None = None,
     enabled_default: bool = True,
+    min_valid: float = _SENSOR_FAULT_LIMIT,
 ) -> SensorDef:
     """Signed temperature with 0.1 °C resolution."""
     return SensorDef(
@@ -93,7 +99,7 @@ def _temperature(
         device_class=SensorDeviceClass.TEMPERATURE,
         state_class=SensorStateClass.MEASUREMENT,
         precision=1,
-        min_valid=_SENSOR_FAULT_LIMIT,
+        min_valid=min_valid,
         entity_category=entity_category,
         enabled_default=enabled_default,
     )
@@ -190,7 +196,7 @@ SENSORS: tuple[SensorDef, ...] = (
     _temperature("backup_heater_outlet_temperature", INPUT, 4, enabled_default=False),
     _temperature("dhw_tank_temperature", INPUT, 5),
     _temperature("solar_collector_temperature", INPUT, 6, enabled_default=False),
-    _temperature("room_temperature", INPUT, 7),
+    _temperature("room_temperature", INPUT, 7, min_valid=_ROOM_SENSOR_FAULT_LIMIT),
     SensorDef(
         key="flow_rate",
         register_type=INPUT,
@@ -202,7 +208,13 @@ SENSORS: tuple[SensorDef, ...] = (
         precision=1,
     ),
     _temperature("circuit2_flow_temperature", INPUT, 9, enabled_default=False),
-    _temperature("circuit2_room_temperature", INPUT, 10, enabled_default=False),
+    _temperature(
+        "circuit2_room_temperature",
+        INPUT,
+        10,
+        enabled_default=False,
+        min_valid=_ROOM_SENSOR_FAULT_LIMIT,
+    ),
     _temperature("outdoor_temperature", INPUT, 12),
     SensorDef(
         key="water_pressure",
@@ -213,6 +225,36 @@ SENSORS: tuple[SensorDef, ...] = (
         device_class=SensorDeviceClass.PRESSURE,
         state_class=SensorStateClass.MEASUREMENT,
         precision=1,
+        # a filled system never has 0 bar: the unit does not provide the value
+        min_valid=0.0,
+    ),
+    _temperature(
+        "refrigerant_pipe_inlet_temperature",
+        INPUT,
+        16,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        enabled_default=False,
+    ),
+    _temperature(
+        "refrigerant_pipe_outlet_temperature",
+        INPUT,
+        17,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        enabled_default=False,
+    ),
+    _temperature(
+        "evaporator_inlet_temperature",
+        INPUT,
+        20,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        enabled_default=False,
+    ),
+    _temperature(
+        "evaporator_outlet_temperature",
+        INPUT,
+        21,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        enabled_default=False,
     ),
     _temperature(
         "suction_temperature",
@@ -390,6 +432,7 @@ PROFILE = Profile(
     outlet_temperature_key="water_outlet_temperature",
     flow_rate_key="flow_rate",
     defrost_key="defrost",
+    water_pump_key="water_pump",
     switches=SWITCHES,
     numbers=NUMBERS,
     selects=SELECTS,

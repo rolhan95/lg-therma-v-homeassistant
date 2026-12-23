@@ -90,6 +90,8 @@ Schalter und Betriebsart haben keine Schreibsperre.
 
 **Wärmeleistung** = Durchfluss [l/min] × (Vorlauf − Rücklauf) [K] × 4,186 / 60, in kW, mit Wasser bei ca. 1 kg/l. Während die Wärmepumpe abtaut, zeigt der Sensor „unbekannt“. So verfälschen Abtauphasen den Live-Wert nicht.
 
+**Durchfluss**: Manche Wärmepumpen melden den Durchfluss 0, obwohl Wasser fließt. Die Sensoren für Durchfluss und Wärmeleistung zeigen dann „unbekannt“. In den Optionen können Sie einen Sensor auswählen, der den Durchfluss misst, oder einen festen Durchfluss in l/min eintragen. Beides ersetzt den Wert der Wärmepumpe in der Berechnung. Der feste Wert gilt, solange die Wasserpumpe läuft; Wärmeleistung, Energie und Leistungszahl sind dann nur Näherungswerte.
+
 **Wärmeenergie** summiert die Wärmeleistung, solange Wärme an das Wasser abgegeben wird. Der Zähler sinkt nie (`total_increasing`).
 
 **Entnommene Wärme** summiert die Energie, solange der Vorlauf kälter ist als der Rücklauf. Das ist beim Abtauen und im Kühlbetrieb der Fall. Netto-Wärme = Wärmeenergie − entnommene Wärme.
@@ -133,7 +135,7 @@ Die Adressen zählen ab 0. Das LG-Handbuch zählt ab 1 mit führender Typziffer:
 | Input | 24 | Verdichterfrequenz | Hz | eine Quelle rechnet in U/min um |
 | Input | 4, 6, 9, 10 | Temperatur nach Heizstab, Solarkollektor, Kreis 2 | 0,1 °C | zwei Quellen, standardmäßig deaktiviert |
 | Input | 18, 19, 22, 23 | Sauggas, Heißgas, Hoch- und Niederdruck | 0,1 °C, 0,01 bar | Skalierung der Drücke aus einer Quelle, standardmäßig deaktiviert |
-| Input | 16, 17, 20, 21 | von jeder Quelle anders benannt | – | nur in der Diagnose |
+| Input | 16, 17, 20, 21 | Kältemittelleitung (Eintritt, Austritt), Verdampfer (Eintritt, Austritt) | 0,1 °C | von den Quellen verschieden benannt, standardmäßig deaktiviert |
 | Holding | 0 | Betriebsart (0 Kühlen, 3 Auto, 4 Heizen) | – | einig |
 | Holding | 1 | Regelart (0 Vorlauf, 1 Rücklauf, 2 Raumluft) | – | eine Quelle nennt Warmwasser-Soll |
 | Holding | 2 | Solltemperatur Kreis 1 | 0,1 °C | einig |

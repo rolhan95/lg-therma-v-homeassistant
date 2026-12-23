@@ -90,6 +90,8 @@ Switches and the operating mode have no write lock.
 
 **Thermal power** = flow rate [l/min] × (outlet − inlet) [K] × 4.186 / 60, in kW, with water at about 1 kg/l. While the heat pump defrosts, the sensor shows "unknown", so defrost phases do not distort the live value.
 
+**Flow rate**: Some heat pumps report a flow rate of 0 although water circulates. The sensors for flow rate and thermal power then show "unknown". In the options you can select a sensor that measures the flow, or enter a fixed flow rate in l/min. Either one replaces the value of the heat pump in the calculation. The fixed value applies while the water pump runs; thermal power, energy and COP are then only approximate values.
+
 **Thermal energy** adds up the thermal power whenever heat is delivered to the water. It never decreases (`total_increasing`).
 
 **Heat extracted** adds up the energy whenever the outlet is colder than the inlet. This happens while defrosting and in cooling mode. Net heat = thermal energy − heat extracted.
@@ -133,7 +135,7 @@ Addresses are counted from 0. The LG manual counts from 1 with a leading type di
 | Input | 24 | Compressor frequency | Hz | one source converts to rpm |
 | Input | 4, 6, 9, 10 | Backup heater outlet, solar collector, circuit 2 | 0.1 °C | two sources, disabled by default |
 | Input | 18, 19, 22, 23 | Suction gas, discharge gas, high and low pressure | 0.1 °C, 0.01 bar | scale of the pressures from one source, disabled by default |
-| Input | 16, 17, 20, 21 | Named differently by every source | – | diagnostics only |
+| Input | 16, 17, 20, 21 | Refrigerant pipe (inlet, outlet), evaporator (inlet, outlet) | 0.1 °C | named differently by the sources, disabled by default |
 | Holding | 0 | Operating mode (0 cooling, 3 auto, 4 heating) | – | agree |
 | Holding | 1 | Control method (0 outlet, 1 inlet, 2 room air) | – | one source says hot water set point |
 | Holding | 2 | Target temperature circuit 1 | 0.1 °C | agree |

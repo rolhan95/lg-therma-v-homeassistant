@@ -55,17 +55,24 @@
     }
   },
   "options": {
+    "error": {
+      "one_flow_source": "Wählen Sie entweder einen Sensor für den Durchfluss oder einen festen Durchfluss, nicht beides. Leeren Sie eines der beiden Felder."
+    },
     "step": {
       "init": {
         "title": "Optionen",
         "data": {
           "scan_interval": "Abfrageintervall",
           "power_sensor": "Sensor für elektrische Leistung (optional)",
+          "flow_sensor": "Sensor für den Durchfluss (optional)",
+          "fixed_flow_rate": "Fester Durchfluss (optional)",
           "allow_write": "Schreibzugriff erlauben"
         },
         "data_description": {
           "scan_interval": "So oft werden alle Werte gelesen, 10 bis 120 Sekunden. Beispiel: 30. Kurze Intervalle belasten den Bus der Wärmepumpe stärker.",
           "power_sensor": "Sensor, der die elektrische Leistung der Wärmepumpe misst, zum Beispiel ein Stromzähler. Ist er gesetzt, wird der Sensor für die Leistungszahl (COP) angelegt. Leer lassen, um ihn zu entfernen.",
+          "flow_sensor": "Nur nötig, wenn die Wärmepumpe keinen Durchfluss meldet. Sensor, der den Wasserdurchfluss der Wärmepumpe misst, zum Beispiel ein Wärmemengenzähler. Er ersetzt den Wert der Wärmepumpe bei der Berechnung von Wärmeleistung, Energie und Leistungszahl. Leer lassen, um den Wert der Wärmepumpe zu verwenden.",
+          "fixed_flow_rate": "Nur nötig, wenn die Wärmepumpe keinen Durchfluss meldet und Sie keinen Sensor dafür haben, 1 bis 100 l/min. Beispiel: 20. Er gilt, solange die Wasserpumpe läuft. Wärmeleistung, Energie und Leistungszahl sind dann nur Näherungswerte.",
           "allow_write": "Aus: Die Integration liest nur und sendet nie einen Schreibbefehl. An: Heizen/Kühlen, Warmwasser und leiser Betrieb werden zu Schaltern. Jeder geschriebene Wert wird zurückgelesen und geprüft."
         }
       },
@@ -195,6 +202,18 @@
       },
       "water_pressure": {
         "name": "Wasserdruck"
+      },
+      "refrigerant_pipe_inlet_temperature": {
+        "name": "Kältemittelleitung Eintritt"
+      },
+      "refrigerant_pipe_outlet_temperature": {
+        "name": "Kältemittelleitung Austritt"
+      },
+      "evaporator_inlet_temperature": {
+        "name": "Verdampfertemperatur Eintritt"
+      },
+      "evaporator_outlet_temperature": {
+        "name": "Verdampfertemperatur Austritt"
       },
       "suction_temperature": {
         "name": "Sauggastemperatur"
