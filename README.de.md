@@ -20,7 +20,7 @@ Dies ist ein privates Hobbyprojekt. Es steht in keiner Verbindung zu LG Electron
 - Verbindung über ein RS-485-zu-LAN-Gateway im Modus **Modbus TCP** oder im transparenten Modus (**RTU über TCP**) oder über einen **seriellen** USB-RS-485-Adapter
 - Einrichtung vollständig in der Oberfläche, ohne YAML
 - Sensoren: Vor- und Rücklauftemperatur, Warmwasserspeicher, Raum- und Außentemperatur, Durchfluss, Wasserdruck, Verdichterfrequenz, Betriebszustand, Fehlercode
-- Binärsensoren: Wasserpumpe, Verdichter, Abtauung, Störung, Heizen/Kühlen eingeschaltet, Warmwasser eingeschaltet, leiser Betrieb
+- Binärsensoren: Wasserpumpe, Verdichter, Abtauung, Heizstab (zwei Stufen), Heizstab Warmwasserspeicher, Störung, Heizen/Kühlen eingeschaltet, Warmwasser eingeschaltet, leiser Betrieb
 - Die aktuellen Einstellungen der Wärmepumpe als reine Anzeige: Betriebsart, Regelart, Solltemperaturen, Sollwertverschiebung im Auto-Modus, Energiezustand
 - Berechnete Sensoren:
   - **Wärmeleistung** in kW aus Durchfluss und Temperaturdifferenz
@@ -31,7 +31,7 @@ Dies ist ein privates Hobbyprojekt. Es steht in keiner Verbindung zu LG Electron
 - Nach einem Verbindungsfehler werden alle Entitäten „nicht verfügbar“, und die Integration verbindet sich mit wachsendem Abstand neu (bis 5 Minuten)
 - Diagnose mit einem Rohdaten-Dump aller gelesenen Register
 - Service `lg_therma_v.read_register`, um beliebige Adressen zum Testen zu lesen
-- Optionaler Schreibzugriff: Schalter für Heizen/Kühlen, Warmwasser und leisen Betrieb; als experimentelle Option Sollwerte, Betriebsart und eine Klima-Entität. Jeder geschriebene Wert wird zurückgelesen und geprüft
+- Optionaler Schreibzugriff: Schalter für Heizen/Kühlen, Warmwasser und leisen Betrieb; als experimentelle Option Sollwerte, Betriebsart, Energiezustand (SG Ready) und eine Klima-Entität. Jeder geschriebene Wert wird zurückgelesen und geprüft
 - Deutsch und Englisch
 
 ## Voraussetzungen
@@ -70,7 +70,7 @@ Der Schreibzugriff ist standardmäßig aus. Er hat drei Stufen, die Sie unter **
 | Stufe | Was Sie erhalten | Register |
 |---|---|---|
 | Schreibzugriff erlauben | Schalter für Heizen/Kühlen, Warmwasser und leisen Betrieb | Coils 0 bis 2 |
-| Sollwerte und Betriebsart (experimentell) | Zahlenfelder für die Solltemperatur von Kreis 1, die Sollwertverschiebung im Auto-Modus und die Warmwasser-Solltemperatur; eine Auswahl für die Betriebsart | Holding-Register 0, 2, 4, 8 |
+| Sollwerte, Betriebsart und Energiezustand (experimentell) | Zahlenfelder für die Solltemperatur von Kreis 1, die Sollwertverschiebung im Auto-Modus und die Warmwasser-Solltemperatur; Auswahlfelder für Betriebsart und Energiezustand | Holding-Register 0, 2, 4, 8, 9 |
 | Klima-Entität für Kreis 1 | Eine Thermostat-Entität, die Ein/Aus, Betriebsart und Solltemperatur zusammenfasst | dieselben Register |
 
 Ein Wert, der geschrieben werden kann, wird nur von einer Entität gezeigt: Der Schalter ersetzt den Binärsensor desselben Coils, das Zahlenfeld ersetzt den Sensor desselben Sollwerts.
@@ -84,11 +84,21 @@ Diese Sicherungen gelten für jeden Schreibvorgang:
 - **Rücklesen.** Nach jedem Schreiben wird der Wert zurückgelesen. Weicht er ab oder lehnt die Wärmepumpe das Schreiben ab, erhalten Sie eine Fehlermeldung und einen Reparaturhinweis. Die Entität zeigt weiter den Wert der Wärmepumpe.
 - **Schreibsperre für Sollwerte.** Jeder Sollwert wird höchstens alle 15 Minuten geschrieben und nur, wenn er sich um mindestens 1 K ändert. Beide Werte ändern Sie in den Optionen (1 bis 240 Minuten, 0,5 bis 5 K). Eine Änderung, die zu früh kommt oder zu klein ist, wird mit einer Meldung abgelehnt und nicht später nachgeholt. Automationen, die einen Sollwert anpassen, sollten deshalb nicht öfter laufen, als die Sperre erlaubt.
 
-Schalter und Betriebsart haben keine Schreibsperre.
+Schalter, Betriebsart und Energiezustand haben keine Schreibsperre.
+
+### Energiezustand (SG Ready)
+
+Über den Energiezustand kann eine Automation zum Beispiel überschüssigen Solarstrom nutzen. Was die Wärmepumpe in jedem Zustand tut, etwa um wie viel sie die Solltemperaturen anhebt, wird an ihrer Kabelfernbedienung eingestellt.
+
+- Die Wärmepumpe folgt dem Wert nur, wenn der Energiezustand in den Installateureinstellungen der Fernbedienung auf **Modbus** gestellt ist. Bei „Nicht verwenden“ oder „Digitaler Eingang“ hat der Wert keine Wirkung.
+- **Zwangsabschaltung** schaltet die Wärmepumpe ab, bis ein anderer Zustand geschrieben wird. Die Integration setzt den Zustand nicht von selbst zurück, auch nicht beim Beenden von Home Assistant. Ihre Automation sollte immer zum **Normalbetrieb** zurückkehren.
+- Höhere Zustände können die Warmwassertemperatur anheben. Beachten Sie die Verbrühungsgefahr.
 
 ## Berechnete Sensoren
 
 **Wärmeleistung** = Durchfluss [l/min] × (Vorlauf − Rücklauf) [K] × 4,186 / 60, in kW, mit Wasser bei ca. 1 kg/l. Während die Wärmepumpe abtaut, zeigt der Sensor „unbekannt“. So verfälschen Abtauphasen den Live-Wert nicht.
+
+**Durchfluss**: Manche Wärmepumpen melden den Durchfluss 0, obwohl Wasser fließt. Die Sensoren für Durchfluss und Wärmeleistung zeigen dann „unbekannt“. In den Optionen können Sie einen Sensor auswählen, der den Durchfluss misst, oder einen festen Durchfluss in l/min eintragen. Beides ersetzt den Wert der Wärmepumpe in der Berechnung. Der feste Wert gilt, solange die Wasserpumpe läuft; Wärmeleistung, Energie und Leistungszahl sind dann nur Näherungswerte.
 
 **Wärmeenergie** summiert die Wärmeleistung, solange Wärme an das Wasser abgegeben wird. Der Zähler sinkt nie (`total_increasing`).
 
@@ -100,7 +110,7 @@ Beide Zähler bleiben über Neustarts erhalten. Zeit ohne Daten, etwa bei einem 
 
 ## Register am eigenen Gerät prüfen
 
-LG hat keine Registerliste veröffentlicht. Die Registertabelle dieser Integration stammt aus Community-Quellen und kann an Ihrem Gerät abweichen. So prüfen Sie sie:
+Die Registertabelle beruht auf der Modbus-Tabelle in LGs Installationshandbuch zur Therma V Monobloc 3 Series und ist aus Community-Quellen ergänzt. Sie kann an Ihrem Gerät abweichen. So prüfen Sie sie:
 
 - **Diagnose**: Wählen Sie auf der Geräteseite „Diagnose herunterladen“. Die Datei listet jedes gelesene Register mit Rohwert, Wert mit Vorzeichen und umgerechnetem Wert.
 - **Service** `lg_therma_v.read_register`: liest eine beliebige Adresse. Er steht Administratoren sowie Automationen und Skripten zur Verfügung, und es läuft immer nur ein Aufruf gleichzeitig. Zum Beispiel
@@ -117,29 +127,31 @@ Lehnt die Wärmepumpe eine Adresse in drei Abfragezyklen hintereinander ab, lies
 
 ## Registertabelle des Profils „Therma V R32 Monobloc (2021)“
 
-Die Adressen zählen ab 0. Das LG-Handbuch zählt ab 1 mit führender Typziffer: Die Handbuchnummer 30013 ist Input-Register 12. Messwerte werden als Input-Register gelesen, Einstellungen als Holding-Register. Geschrieben werden können nur die Coils 0 bis 2 und die Holding-Register 0, 2, 4 und 8, und nur mit Schreibzugriff.
+Die Adressen zählen ab 0. Das LG-Handbuch zählt ab 1 mit führender Typziffer: Die Handbuchnummer 30013 ist Input-Register 12. Messwerte werden als Input-Register gelesen, Einstellungen als Holding-Register. Geschrieben werden können nur die Coils 0 bis 2 und die Holding-Register 0, 2, 4, 8 und 9, und nur mit Schreibzugriff.
 
 | Typ | Adresse | Inhalt | Skalierung | Quellen |
 |---|---|---|---|---|
 | Coil | 0 / 1 / 2 | Heizen/Kühlen ein, Warmwasser ein, leiser Betrieb | – | einig |
 | Discrete | 1 / 3 / 4 / 13 | Wasserpumpe, Verdichter, Abtauung, Störung | – | einig |
-| Discrete | 0, 2, 5, 6, 7 | Durchfluss, externe Pumpe, Warmwasserbereitung, Speicherheizstab, leiser Betrieb aktiv | – | zwei Quellen, standardmäßig deaktiviert |
+| Discrete | 0, 2, 5, 6, 7, 9 | Durchfluss zu niedrig, externe Pumpe, Warmwasserbereitung, Warmwasser-Desinfektion, leiser Betrieb aktiv, Solarpumpe | – | LG-Handbuch, standardmäßig deaktiviert |
+| Discrete | 10 / 11 / 12 | Heizstab Stufe 1, Stufe 2, Heizstab Warmwasserspeicher | – | LG-Handbuch |
 | Input | 0 | Fehlercode | – | einig |
-| Input | 1 | Betriebszustand (0 Bereitschaft, 1 Kühlen, 2 Heizen) | – | Werte aus einer Quelle |
+| Input | 1 | Betriebszustand (0 Bereitschaft, 1 Kühlen, 2 Heizen) | – | LG-Handbuch |
 | Input | 2 / 3 / 5 / 7 | Rücklauf, Vorlauf, Warmwasserspeicher, Raumtemperatur | 0,1 °C, mit Vorzeichen | einig |
 | Input | 8 | Durchfluss | 0,1 l/min | einig |
+| Input | 11 | Energiezustand Eingang (0 bis 8 wie Holding 9) | – | LG-Handbuch, standardmäßig deaktiviert |
 | Input | 12 | Außentemperatur | 0,1 °C, mit Vorzeichen | einig |
 | Input | 13 | Wasserdruck | 0,1 bar | eine Quelle nennt 0,01 bar |
 | Input | 24 | Verdichterfrequenz | Hz | eine Quelle rechnet in U/min um |
 | Input | 4, 6, 9, 10 | Temperatur nach Heizstab, Solarkollektor, Kreis 2 | 0,1 °C | zwei Quellen, standardmäßig deaktiviert |
 | Input | 18, 19, 22, 23 | Sauggas, Heißgas, Hoch- und Niederdruck | 0,1 °C, 0,01 bar | Skalierung der Drücke aus einer Quelle, standardmäßig deaktiviert |
-| Input | 16, 17, 20, 21 | von jeder Quelle anders benannt | – | nur in der Diagnose |
+| Input | 16, 17, 20, 21 | Kältemittelleitung (Eintritt, Austritt), Verdampfer (Eintritt, Austritt) | 0,1 °C | von den Quellen verschieden benannt, standardmäßig deaktiviert |
 | Holding | 0 | Betriebsart (0 Kühlen, 3 Auto, 4 Heizen) | – | einig |
-| Holding | 1 | Regelart (0 Vorlauf, 1 Rücklauf, 2 Raumluft) | – | eine Quelle nennt Warmwasser-Soll |
+| Holding | 1 | Regelart (0 Vorlauf, 1 Rücklauf, 2 Raumluft) | – | LG-Handbuch; eine Quelle nennt Warmwasser-Soll |
 | Holding | 2 | Solltemperatur Kreis 1 | 0,1 °C | einig |
 | Holding | 4 | Sollwertverschiebung Auto Kreis 1 | K, mit Vorzeichen | zwei Quellen |
 | Holding | 8 | Warmwasser-Solltemperatur | 0,1 °C | drei Quellen |
-| Holding | 9 | Energiezustand | Rohwert | Wertetabelle unbekannt |
+| Holding | 9 | Energiezustand: 0 nicht verwendet, 1 Zwangsabschaltung, 2 Normalbetrieb, 3 Einschaltempfehlung, 4 Einschaltbefehl, 5 Einschaltbefehl Stufe 2, 6 Einschaltempfehlung Stufe 1, 7 Energiesparen, 8 starkes Energiesparen | – | LG-Handbuch |
 
 Geräte mit dem externen LG-Modul PMBUSB00A nutzen andere Adressen und brauchen ein eigenes Profil.
 

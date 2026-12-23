@@ -55,28 +55,35 @@
     }
   },
   "options": {
+    "error": {
+      "one_flow_source": "Select either a flow rate sensor or a fixed flow rate, not both. Clear one of the two fields."
+    },
     "step": {
       "init": {
         "title": "Options",
         "data": {
           "scan_interval": "Poll interval",
           "power_sensor": "Electrical power sensor (optional)",
+          "flow_sensor": "Flow rate sensor (optional)",
+          "fixed_flow_rate": "Fixed flow rate (optional)",
           "allow_write": "Allow write access"
         },
         "data_description": {
           "scan_interval": "How often all values are read, 10 to 120 seconds. Example: 30. Short intervals put more load on the heat pump's bus.",
           "power_sensor": "Sensor that measures the electrical power of the heat pump, for example a power meter. If set, the COP sensor is created. Leave empty to remove it.",
+          "flow_sensor": "Only needed if the heat pump does not report a flow rate. Sensor that measures the water flow of the heat pump, for example a heat meter. It replaces the value of the heat pump in the calculation of thermal power, energy and COP. Leave empty to use the value of the heat pump.",
+          "fixed_flow_rate": "Only needed if the heat pump does not report a flow rate and you have no sensor for it, 1 to 100 l/min. Example: 20. It applies while the water pump runs. Thermal power, energy and COP are then only approximate values.",
           "allow_write": "Off: the integration only reads and never sends a write request. On: heating/cooling, hot water and silent mode become switches. Every write is read back and checked."
         }
       },
       "write": {
         "title": "Set points",
-        "description": "Writing set points and the operating mode is not confirmed for all devices of this series. Some heat pumps reject these writes. If that happens, you get an error message and a repair notice, and nothing is changed.",
+        "description": "Writing set points, the operating mode and the energy state is not confirmed for all devices of this series. Some heat pumps reject these writes. If that happens, you get an error message and a repair notice, and nothing is changed.",
         "data": {
-          "experimental_setpoints": "Allow writing set points and operating mode (experimental)"
+          "experimental_setpoints": "Allow writing set points, operating mode and energy state (experimental)"
         },
         "data_description": {
-          "experimental_setpoints": "On: target temperature circuit 1, auto mode offset and hot water target temperature become number fields with fixed limits, the operating mode becomes a selection. Off: these values stay read-only sensors."
+          "experimental_setpoints": "On: target temperature circuit 1, auto mode offset and hot water target temperature become number fields with fixed limits, operating mode and energy state become selections. The heat pump only follows the energy state if it is set to Modbus on its remote. Off: these values stay read-only sensors."
         }
       },
       "setpoints": {
@@ -124,7 +131,7 @@
         "name": "Silent mode"
       },
       "water_flow_status": {
-        "name": "Water flow"
+        "name": "Flow rate too low"
       },
       "water_pump": {
         "name": "Water pump"
@@ -142,10 +149,22 @@
         "name": "Hot water heating"
       },
       "dhw_tank_heater": {
-        "name": "Hot water tank heater"
+        "name": "Hot water disinfection"
       },
       "silent_mode_status": {
         "name": "Silent mode active"
+      },
+      "solar_pump": {
+        "name": "Solar pump"
+      },
+      "backup_heater_step1": {
+        "name": "Backup heater step 1"
+      },
+      "backup_heater_step2": {
+        "name": "Backup heater step 2"
+      },
+      "dhw_booster_heater": {
+        "name": "Hot water tank heater"
       },
       "error": {
         "name": "Error"
@@ -196,6 +215,18 @@
       "water_pressure": {
         "name": "Water pressure"
       },
+      "refrigerant_pipe_inlet_temperature": {
+        "name": "Refrigerant pipe inlet temperature"
+      },
+      "refrigerant_pipe_outlet_temperature": {
+        "name": "Refrigerant pipe outlet temperature"
+      },
+      "evaporator_inlet_temperature": {
+        "name": "Evaporator inlet temperature"
+      },
+      "evaporator_outlet_temperature": {
+        "name": "Evaporator outlet temperature"
+      },
       "suction_temperature": {
         "name": "Suction gas temperature"
       },
@@ -243,7 +274,32 @@
         "name": "Hot water target temperature"
       },
       "energy_state": {
-        "name": "Energy state"
+        "name": "Energy state",
+        "state": {
+          "not_used": "Not used",
+          "forced_off": "Forced off (SG Ready 1)",
+          "normal": "Normal operation (SG Ready 2)",
+          "on_recommendation": "On recommendation (SG Ready 3)",
+          "on_command": "On command (SG Ready 4)",
+          "on_command_step2": "On command step 2",
+          "on_recommendation_step1": "On recommendation step 1",
+          "energy_saving": "Energy saving",
+          "super_energy_saving": "Super energy saving"
+        }
+      },
+      "energy_state_input": {
+        "name": "Energy state input",
+        "state": {
+          "not_used": "Not used",
+          "forced_off": "Forced off (SG Ready 1)",
+          "normal": "Normal operation (SG Ready 2)",
+          "on_recommendation": "On recommendation (SG Ready 3)",
+          "on_command": "On command (SG Ready 4)",
+          "on_command_step2": "On command step 2",
+          "on_recommendation_step1": "On recommendation step 1",
+          "energy_saving": "Energy saving",
+          "super_energy_saving": "Super energy saving"
+        }
       },
       "thermal_power": {
         "name": "Thermal power"
@@ -287,6 +343,20 @@
           "cool": "Cooling",
           "auto": "Auto",
           "heat": "Heating"
+        }
+      },
+      "energy_state": {
+        "name": "Energy state",
+        "state": {
+          "not_used": "Not used",
+          "forced_off": "Forced off (SG Ready 1)",
+          "normal": "Normal operation (SG Ready 2)",
+          "on_recommendation": "On recommendation (SG Ready 3)",
+          "on_command": "On command (SG Ready 4)",
+          "on_command_step2": "On command step 2",
+          "on_recommendation_step1": "On recommendation step 1",
+          "energy_saving": "Energy saving",
+          "super_energy_saving": "Super energy saving"
         }
       }
     },

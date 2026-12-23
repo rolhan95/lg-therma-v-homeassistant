@@ -57,7 +57,7 @@ class SensorDef:
     precision: int | None = None
     # raw value -> option key (state translation); makes the sensor an enum
     options: dict[int, str] | None = None
-    # scaled values below this limit mean "sensor not connected"
+    # scaled values at or below this limit mean "sensor not connected"
     min_valid: float | None = None
     entity_category: EntityCategory | None = None
     enabled_default: bool = True
@@ -173,6 +173,9 @@ class Profile:
     outlet_temperature_key: str
     flow_rate_key: str  # value in l/min
     defrost_key: str
+    # binary sensor of the water pump: a flow rate of 0 while it runs is not
+    # a measurement but a value the heat pump does not provide
+    water_pump_key: str
     # writable registers; only used if write access is allowed
     switches: tuple[SwitchDef, ...] = ()
     numbers: tuple[NumberDef, ...] = ()

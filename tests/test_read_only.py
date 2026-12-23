@@ -156,6 +156,7 @@ def test_write_access_alone_covers_only_the_coils() -> None:
         (RegisterType.HOLDING, 2),
         (RegisterType.HOLDING, 4),
         (RegisterType.HOLDING, 8),
+        (RegisterType.HOLDING, 9),
     }
 
 

@@ -413,3 +413,30 @@ async def test_options_flow_set_points(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert loaded_entry.options == {CONF_SCAN_INTERVAL: 30, CONF_ALLOW_WRITE: False}
     assert heat_pump.writes == []
+
+
+async def test_options_flow_flow_source(
+    hass: HomeAssistant, heat_pump: FakeHeatPump, loaded_entry: MockConfigEntry
+) -> None:
+    """Either a flow sensor or a fixed flow rate can be set, not both."""
+    base = {"scan_interval": 30, "allow_write": False}
+    result = await hass.config_entries.options.async_init(loaded_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**base, "flow_sensor": "sensor.flow", "fixed_flow_rate": 20}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "one_flow_source"}
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**base, "fixed_flow_rate": 20}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert loaded_entry.options == {**base, "fixed_flow_rate": 20.0}
+
+    result = await hass.config_entries.options.async_init(loaded_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**base, "flow_sensor": "sensor.flow"}
+    )
+    await hass.async_block_till_done()
+    assert loaded_entry.options == {**base, "flow_sensor": "sensor.flow"}

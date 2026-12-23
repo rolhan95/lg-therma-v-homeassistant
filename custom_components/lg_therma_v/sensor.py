@@ -141,9 +141,17 @@ class EnergySensor(ThermaVEntity, RestoreSensor):
             self._offset = float(last.native_value) - self._session_energy()
 
     @property
-    def native_value(self) -> float:
-        """Return the counter value in kWh."""
-        return round(self._offset + self._session_energy(), 4)
+    def native_value(self) -> float | None:
+        """Return the counter value in kWh.
+
+        Unknown as long as nothing was ever counted and there is no thermal
+        power: 0 kWh would look like a measurement. A counter that has a value
+        keeps it.
+        """
+        value = round(self._offset + self._session_energy(), 4)
+        if value == 0 and self.coordinator.data.thermal_power is None:
+            return None
+        return value
 
 
 class CopSensor(ThermaVEntity, SensorEntity):

@@ -310,7 +310,8 @@ async def test_set_points_become_numbers_and_select(
     assert not _has_entity(hass, loaded_entry, "sensor", "operation_mode")
     # registers without a write definition stay sensors
     assert _has_entity(hass, loaded_entry, "sensor", "control_method")
-    assert _has_entity(hass, loaded_entry, "sensor", "energy_state")
+    assert _has_entity(hass, loaded_entry, "select", "energy_state")
+    assert not _has_entity(hass, loaded_entry, "sensor", "energy_state")
     # the climate entity is a separate choice
     assert not _has_entity(hass, loaded_entry, "climate", "circuit1")
 
@@ -532,6 +533,24 @@ async def test_select_writes_the_operating_mode(
         await coordinator.async_write_select(coordinator.profile.selects[0], "dry")
     assert err.value.translation_key == "invalid_option"
     assert len(heat_pump.writes) == 3
+
+
+async def test_select_writes_the_energy_state(
+    hass: HomeAssistant, heat_pump: FakeHeatPump, loaded_entry: MockConfigEntry
+) -> None:
+    """The energy state is written as the raw value of the LG manual."""
+    await _set_options(hass, loaded_entry, SETPOINTS)
+    select = entity_id(hass, loaded_entry, "select", "energy_state")
+    assert len(hass.states.get(select).attributes["options"]) == 9
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": select, "option": "on_recommendation"},
+        blocking=True,
+    )
+    assert heat_pump.registers["holding"][9] == 3
+    assert len(heat_pump.writes) == 1
+    assert hass.states.get(select).state == "on_recommendation"
 
 
 async def test_select_is_unknown_for_a_value_outside_the_profile(

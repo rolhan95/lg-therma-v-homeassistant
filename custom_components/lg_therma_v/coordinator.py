@@ -7,15 +7,23 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 import logging
+import math
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import (
+    ATTR_UNIT_OF_MEASUREMENT,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+    UnitOfVolumeFlowRate,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.typing import StateType
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
+from homeassistant.util.unit_conversion import VolumeFlowRateConverter
 
 from .client import (
     ThermaVClient,
@@ -29,6 +37,8 @@ from .const import (
     CONF_ALLOW_WRITE,
     CONF_CLIMATE,
     CONF_EXPERIMENTAL_SETPOINTS,
+    CONF_FIXED_FLOW_RATE,
+    CONF_FLOW_SENSOR,
     CONF_SETPOINT_INTERVAL,
     CONF_SETPOINT_MIN_CHANGE,
     DEFAULT_SETPOINT_INTERVAL,
@@ -121,6 +131,8 @@ class ThermaVData:
     raw: RawData
     # decoded values by profile key; a key is missing if its register was not read
     values: dict[str, StateType] = field(default_factory=dict)
+    # flow rate in l/min the thermal power is calculated with
+    flow_rate: float | None = None
     # thermal power in kW including defrost phases (negative while defrosting)
     thermal_power: float | None = None
     defrosting: bool = False
@@ -454,8 +466,16 @@ class ThermaVCoordinator(DataUpdateCoordinator[ThermaVData]):
             if raw_value is not None:
                 values[binary.key] = bool(raw_value)
 
+        if (
+            values.get(profile.flow_rate_key) == 0
+            and values.get(profile.water_pump_key) is True
+        ):
+            # The pump runs, so 0 is not a measurement: the value is unknown.
+            values[profile.flow_rate_key] = None
+
+        flow_rate = self._flow_rate(values)
         power = thermal_power_kw(
-            values.get(profile.flow_rate_key),
+            flow_rate,
             values.get(profile.outlet_temperature_key),
             values.get(profile.inlet_temperature_key),
         )
@@ -463,10 +483,59 @@ class ThermaVCoordinator(DataUpdateCoordinator[ThermaVData]):
         return ThermaVData(
             raw=raw,
             values=values,
+            flow_rate=flow_rate,
             thermal_power=power,
             defrosting=values.get(profile.defrost_key) is True,
             heat_energy=self._heat_energy,
             extracted_energy=self._extracted_energy,
+        )
+
+    @property
+    def flow_source(self) -> str:
+        """Return where the flow rate of the calculation comes from."""
+        options = self.config_entry.options
+        if options.get(CONF_FLOW_SENSOR):
+            return "sensor"
+        if options.get(CONF_FIXED_FLOW_RATE):
+            return "fixed"
+        return "heat_pump"
+
+    def _flow_rate(self, values: dict[str, StateType]) -> float | None:
+        """Return the flow rate in l/min for the thermal power.
+
+        A sensor or a fixed value from the options replaces the value of the
+        heat pump completely; the sources are never mixed.
+        """
+        options = self.config_entry.options
+        source = self.flow_source
+        if source == "sensor":
+            return self._external_flow_rate(options[CONF_FLOW_SENSOR])
+        if source == "fixed":
+            pump = values.get(self.profile.water_pump_key)
+            if not isinstance(pump, bool):
+                return None
+            return float(options[CONF_FIXED_FLOW_RATE]) if pump else 0.0
+        value = values.get(self.profile.flow_rate_key)
+        return float(value) if isinstance(value, (int, float)) else None
+
+    def _external_flow_rate(self, entity_id: str) -> float | None:
+        """Return the state of the external flow sensor in l/min."""
+        state = self.hass.states.get(entity_id)
+        if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+            return None
+        try:
+            value = float(state.state)
+        except ValueError:
+            return None
+        unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+        if (
+            not math.isfinite(value)
+            or value < 0
+            or unit not in VolumeFlowRateConverter.VALID_UNITS
+        ):
+            return None
+        return VolumeFlowRateConverter.convert(
+            value, unit, UnitOfVolumeFlowRate.LITERS_PER_MINUTE
         )
 
     def _integrate(self, power: float | None) -> None:
