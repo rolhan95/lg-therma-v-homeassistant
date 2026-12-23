@@ -57,7 +57,13 @@
       "energy_state_input": {
         "default": "mdi:transmission-tower"
       },
+      "compressor_frequency": {
+        "default": "mdi:speedometer"
+      },
       "cop": {
+        "default": "mdi:gauge"
+      },
+      "cop_24h": {
         "default": "mdi:gauge"
       }
     },

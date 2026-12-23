@@ -221,6 +221,11 @@ class ThermaVCoordinator(DataUpdateCoordinator[ThermaVData]):
         self._max_gap = max(3 * scan_interval, 180)
 
     @property
+    def max_gap(self) -> float:
+        """Return the longest time between two cycles that is still counted."""
+        return self._max_gap
+
+    @property
     def plan(self) -> list[RegisterBlock]:
         """Return the blocks that are read in every cycle."""
         return list(self._plan)

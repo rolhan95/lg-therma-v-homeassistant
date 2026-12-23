@@ -1,5 +1,7 @@
 """Build translations/en.json and translations/de.json from one table.
 
+Version 1.5.0 (2026-12-23): COP over 24 hours, compressor speed.
+Version 1.4.1 (2026-12-23): flow status named neutrally.
 Version 1.4.0 (2026-12-23): energy state, heaters, solar pump; names of
     the flow status and the disinfection corrected after the LG manual.
 Version 1.3.0 (2026-12-23): options for the flow rate, names of four sensors of
@@ -281,9 +283,7 @@ T: dict[str, Any] = {
             },
             "dhw_enabled": {"name": ("Hot water enabled", "Warmwasser eingeschaltet")},
             "silent_mode": {"name": ("Silent mode", "Leiser Betrieb")},
-            "water_flow_status": {
-                "name": ("Flow rate too low", "Durchfluss zu niedrig")
-            },
+            "water_flow_status": {"name": ("Water flow status", "Durchflussstatus")},
             "water_pump": {"name": ("Water pump", "Wasserpumpe")},
             "external_pump": {"name": ("External pump", "Externe Pumpe")},
             "compressor": {"name": ("Compressor", "Verdichter")},
@@ -381,7 +381,7 @@ T: dict[str, Any] = {
                 "name": ("Refrigerant low pressure", "Niederdruck Kältekreis")
             },
             "compressor_frequency": {
-                "name": ("Compressor frequency", "Verdichterfrequenz")
+                "name": ("Compressor speed", "Verdichterdrehzahl")
             },
             "operation_mode": {
                 "name": ("Operating mode", "Betriebsart"),
@@ -432,6 +432,16 @@ T: dict[str, Any] = {
             "thermal_energy": {"name": ("Thermal energy", "Wärmeenergie")},
             "extracted_energy": {"name": ("Heat extracted", "Entnommene Wärme")},
             "cop": {"name": ("COP", "Leistungszahl (COP)")},
+            "cop_24h": {
+                "name": ("COP (24 h)", "Leistungszahl 24 h (COP)"),
+                "state_attributes": {
+                    "thermal_energy": {"name": ("Net heat (kWh)", "Netto-Wärme (kWh)")},
+                    "electrical_energy": {
+                        "name": ("Electrical energy (kWh)", "Elektrische Energie (kWh)")
+                    },
+                    "hours_covered": {"name": ("Hours covered", "Erfasste Stunden")},
+                },
+            },
         },
         "switch": {
             "heating_cooling_enabled": {"name": ("Heating/cooling", "Heizen/Kühlen")},

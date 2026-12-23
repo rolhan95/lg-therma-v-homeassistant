@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Self
+
 from homeassistant.components.sensor import (
     RestoreSensor,
     SensorDeviceClass,
@@ -15,17 +19,23 @@ from homeassistant.const import (
     UnitOfEnergy,
     UnitOfPower,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.restore_state import ExtraStoredData, RestoreEntity
 from homeassistant.helpers.typing import StateType
+from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import PowerConverter
 
 from .const import (
     CONF_POWER_SENSOR,
+    COP_WINDOW_SLOT_SECONDS,
+    COP_WINDOW_SLOTS,
     KEY_COP,
+    KEY_COP_24H,
     KEY_EXTRACTED_ENERGY,
     KEY_THERMAL_ENERGY,
     KEY_THERMAL_POWER,
+    MIN_ENERGY_FOR_COP_24H,
     MIN_POWER_FOR_COP,
 )
 from .coordinator import ThermaVConfigEntry, ThermaVCoordinator
@@ -56,10 +66,28 @@ async def async_setup_entry(
     entities.append(EnergySensor(coordinator, KEY_EXTRACTED_ENERGY))
     if power_sensor := entry.options.get(CONF_POWER_SENSOR):
         entities.append(CopSensor(coordinator, power_sensor))
+        entities.append(Cop24hSensor(coordinator, power_sensor))
     else:
-        # The power sensor was removed from the options: remove the COP entity.
-        async_remove_entities(hass, entry, "sensor", [KEY_COP])
+        # The power sensor was removed from the options: remove the COP entities.
+        async_remove_entities(hass, entry, "sensor", [KEY_COP, KEY_COP_24H])
     async_add_entities(entities)
+
+
+def electrical_power_w(hass: HomeAssistant, entity_id: str) -> float | None:
+    """Return the state of an external power sensor in W, None if unknown."""
+    state = hass.states.get(entity_id)
+    if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+        return None
+    try:
+        value = float(state.state)
+    except ValueError:
+        return None
+    unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+    if unit and unit != UnitOfPower.WATT:
+        if unit not in PowerConverter.VALID_UNITS:
+            return None
+        value = PowerConverter.convert(value, unit, UnitOfPower.WATT)
+    return value
 
 
 class ThermaVSensor(ThermaVRegisterEntity, SensorEntity):
@@ -165,28 +193,161 @@ class CopSensor(ThermaVEntity, SensorEntity):
         super().__init__(coordinator, KEY_COP)
         self._power_entity_id = power_entity_id
 
-    def _electrical_power_w(self) -> float | None:
-        state = self.hass.states.get(self._power_entity_id)
-        if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
-            return None
-        try:
-            value = float(state.state)
-        except ValueError:
-            return None
-        unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
-        if unit and unit != UnitOfPower.WATT:
-            if unit not in PowerConverter.VALID_UNITS:
-                return None
-            value = PowerConverter.convert(value, unit, UnitOfPower.WATT)
-        return value
-
     @property
     def native_value(self) -> float | None:
         """Return thermal power divided by electrical power."""
         data = self.coordinator.data
         if data.defrosting or data.thermal_power is None or data.thermal_power <= 0:
             return None
-        electrical = self._electrical_power_w()
+        electrical = electrical_power_w(self.hass, self._power_entity_id)
         if electrical is None or electrical < MIN_POWER_FOR_COP:
             return None
         return round(data.thermal_power * 1000 / electrical, 2)
+
+
+@dataclass
+class CopWindowData(ExtraStoredData):
+    """Energy per time slot of the COP window, kept across restarts."""
+
+    # slot number -> (net heat in kWh, electrical energy in kWh)
+    slots: dict[int, tuple[float, float]]
+
+    def as_dict(self) -> dict[str, Any]:
+        """Return the slots in a form that can be stored as JSON."""
+        return {
+            "slots": [
+                [slot, round(heat, 5), round(electrical, 5)]
+                for slot, (heat, electrical) in sorted(self.slots.items())
+            ]
+        }
+
+    @classmethod
+    def from_dict(cls, restored: dict[str, Any]) -> Self | None:
+        """Read stored slots; None if the data cannot be used."""
+        try:
+            return cls(
+                {
+                    int(slot): (float(heat), float(electrical))
+                    for slot, heat, electrical in restored["slots"]
+                }
+            )
+        except KeyError, TypeError, ValueError:
+            return None
+
+
+class Cop24hSensor(ThermaVEntity, RestoreEntity, SensorEntity):
+    """Coefficient of performance over the last 24 hours.
+
+    Net heat (heat delivered minus heat taken out of the water while
+    defrosting) divided by the electrical energy, both added up over a
+    sliding window. The electrical energy is the power of the external sensor
+    integrated over the poll cycles, so standby consumption counts as well.
+    An interval only counts if both sides are known: without a value of the
+    power sensor, or without data from the heat pump, neither heat nor
+    electricity is added. The window survives restarts.
+    """
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 2
+    _unrecorded_attributes = frozenset(
+        {"thermal_energy", "electrical_energy", "hours_covered"}
+    )
+
+    def __init__(self, coordinator: ThermaVCoordinator, power_entity_id: str) -> None:
+        """Initialize the sensor."""
+        super().__init__(coordinator, KEY_COP_24H)
+        self._power_entity_id = power_entity_id
+        self._slots: dict[int, list[float]] = {}
+        self._last_time: datetime | None = None
+        self._last_power: float | None = None
+        self._last_net = 0.0
+
+    @staticmethod
+    def _slot(moment: datetime) -> int:
+        return int(moment.timestamp()) // COP_WINDOW_SLOT_SECONDS
+
+    def _net_heat(self) -> float:
+        data = self.coordinator.data
+        return data.heat_energy - data.extracted_energy
+
+    def _prune(self, now: datetime) -> None:
+        """Drop the slots that are older than the window."""
+        first = self._slot(now) - COP_WINDOW_SLOTS + 1
+        for slot in [slot for slot in self._slots if slot < first]:
+            del self._slots[slot]
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the window from before the restart."""
+        await super().async_added_to_hass()
+        extra = await self.async_get_last_extra_data()
+        if extra is not None and (restored := CopWindowData.from_dict(extra.as_dict())):
+            self._slots = {slot: list(pair) for slot, pair in restored.slots.items()}
+        now = dt_util.utcnow()
+        self._prune(now)
+        # Counting starts now: energy from before this moment is not added.
+        self._last_time = now
+        self._last_power = electrical_power_w(self.hass, self._power_entity_id)
+        self._last_net = self._net_heat()
+
+    @property
+    def extra_restore_state_data(self) -> CopWindowData:
+        """Return the window so that it is stored with the state."""
+        return CopWindowData(
+            {slot: (pair[0], pair[1]) for slot, pair in self._slots.items()}
+        )
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Add the energy of the last cycle before the state is written."""
+        self._count()
+        super()._handle_coordinator_update()
+
+    def _count(self) -> None:
+        if not self.coordinator.last_update_success:
+            # No data from the heat pump: the interval is judged by its
+            # length once data comes back.
+            return
+        now = dt_util.utcnow()
+        net = self._net_heat()
+        power = electrical_power_w(self.hass, self._power_entity_id)
+        if (
+            power is not None
+            and self._last_power is not None
+            and self._last_time is not None
+        ):
+            seconds = (now - self._last_time).total_seconds()
+            if 0 < seconds <= self.coordinator.max_gap:
+                mean_power = max(0.0, (self._last_power + power) / 2)
+                pair = self._slots.setdefault(self._slot(now), [0.0, 0.0])
+                pair[0] += net - self._last_net
+                pair[1] += mean_power * seconds / 3_600_000
+        self._last_time = now
+        self._last_power = power
+        self._last_net = net
+        self._prune(now)
+
+    def _window(self) -> tuple[float, float]:
+        """Return net heat and electrical energy of the window in kWh."""
+        first = self._slot(dt_util.utcnow()) - COP_WINDOW_SLOTS + 1
+        pairs = [pair for slot, pair in self._slots.items() if slot >= first]
+        return sum(pair[0] for pair in pairs), sum(pair[1] for pair in pairs)
+
+    @property
+    def native_value(self) -> float | None:
+        """Return net heat divided by electrical energy of the window."""
+        heat, electrical = self._window()
+        if electrical < MIN_ENERGY_FOR_COP_24H or heat <= 0:
+            return None
+        return round(heat / electrical, 2)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, float]:
+        """Return the energy the value is calculated from."""
+        heat, electrical = self._window()
+        return {
+            "thermal_energy": round(heat, 3),
+            "electrical_energy": round(electrical, 3),
+            "hours_covered": round(
+                len(self._slots) * COP_WINDOW_SLOT_SECONDS / 3600, 1
+            ),
+        }
