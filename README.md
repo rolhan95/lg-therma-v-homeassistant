@@ -19,14 +19,14 @@ This is a private hobby project. It is not affiliated with LG Electronics.
 
 - Connection through an RS-485 to LAN gateway in **Modbus TCP** mode or in transparent mode (**RTU over TCP**), or through a **serial** USB RS-485 adapter
 - Setup entirely in the user interface, no YAML
-- Sensors: water inlet and outlet temperature, hot water tank, room and outdoor temperature, flow rate, water pressure, compressor frequency, operating state, error code
+- Sensors: water inlet and outlet temperature, hot water tank, room and outdoor temperature, flow rate, water pressure, compressor speed, operating state, error code
 - Binary sensors: water pump, compressor, defrosting, backup heater (two steps), hot water tank heater, error, heating/cooling enabled, hot water enabled, silent mode
 - The current settings of the heat pump as read-only sensors: operating mode, control method, target temperatures, auto mode offset, energy state
 - Calculated sensors:
   - **Thermal power** in kW from flow rate and temperature difference
   - **Thermal energy** in kWh, usable in the energy dashboard
   - **Heat extracted** in kWh: the heat taken out of the water while defrosting or cooling
-  - **COP**, if you select a sensor for the electrical power of the heat pump
+  - **COP** and **COP (24 h)**, if you select a sensor for the electrical power of the heat pump
 - Gentle polling: all values are read in five block requests, one request at a time, every 10 to 120 seconds (default 30)
 - After a connection error all entities become unavailable and the integration reconnects with an increasing interval (up to 5 minutes)
 - Diagnostics with a raw dump of every register that was read
@@ -108,6 +108,8 @@ Both counters survive restarts. Time without data, for example during a connecti
 
 **COP** = thermal power / electrical power. It needs a sensor that measures the electrical power of the heat pump, because the heat pump itself does not report it. No COP is shown while defrosting or below 50 W.
 
+**COP (24 h)** = net heat / electrical energy of the last 24 hours. Net heat is the heat delivered minus the heat taken out of the water while defrosting. The electrical energy is added up from the power sensor, including standby consumption. Time without data from the heat pump or without a value of the power sensor is not counted. The value appears once 0.1 kWh of electricity were counted, and it covers less than 24 hours until then; the attribute "Hours covered" shows how much. The window survives restarts.
+
 ## Checking the registers on your device
 
 The register map is based on the Modbus table in LG's installation manual for the Therma V Monobloc 3 Series and was extended from community sources. It may differ on your unit. To check it:
@@ -133,7 +135,8 @@ Addresses are counted from 0. The LG manual counts from 1 with a leading type di
 |---|---|---|---|---|
 | Coil | 0 / 1 / 2 | Heating/cooling on, hot water on, silent mode | – | agree |
 | Discrete | 1 / 3 / 4 / 13 | Water pump, compressor, defrost, error | – | agree |
-| Discrete | 0, 2, 5, 6, 7, 9 | Flow rate too low, external pump, hot water heating, hot water disinfection, silent mode active, solar pump | – | LG manual, disabled by default |
+| Discrete | 0 | Water flow status. LG manual: 1 = flow rate too low. A real HM121M U33 reports 1 in normal operation, so the entity only shows on/off | – | meaning not confirmed, disabled by default |
+| Discrete | 2, 5, 6, 7, 9 | External pump, hot water heating, hot water disinfection, silent mode active, solar pump | – | LG manual, disabled by default |
 | Discrete | 10 / 11 / 12 | Backup heater step 1, step 2, hot water tank heater | – | LG manual |
 | Input | 0 | Error code | – | agree |
 | Input | 1 | Operating state (0 standby, 1 cooling, 2 heating) | – | LG manual |
@@ -142,7 +145,7 @@ Addresses are counted from 0. The LG manual counts from 1 with a leading type di
 | Input | 11 | Energy state input (0 to 8 as holding 9) | – | LG manual, disabled by default |
 | Input | 12 | Outdoor temperature | 0.1 °C, signed | agree |
 | Input | 13 | Water pressure | 0.1 bar | one source says 0.01 bar |
-| Input | 24 | Compressor frequency | Hz | one source converts to rpm |
+| Input | 24 | Compressor speed | rps (revolutions per second, the same number as Hz) | not in the LG manual; one source converts to rpm |
 | Input | 4, 6, 9, 10 | Backup heater outlet, solar collector, circuit 2 | 0.1 °C | two sources, disabled by default |
 | Input | 18, 19, 22, 23 | Suction gas, discharge gas, high and low pressure | 0.1 °C, 0.01 bar | scale of the pressures from one source, disabled by default |
 | Input | 16, 17, 20, 21 | Refrigerant pipe (inlet, outlet), evaporator (inlet, outlet) | 0.1 °C | named differently by the sources, disabled by default |

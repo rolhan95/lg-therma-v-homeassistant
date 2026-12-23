@@ -15,7 +15,7 @@ from custom_components.lg_therma_v.const import REPROBE_INTERVAL
 from custom_components.lg_therma_v.coordinator import decode_sensor
 from custom_components.lg_therma_v.profiles import PROFILES, RegisterBlock, RegisterType
 
-from .common import advance, state_of
+from .common import advance, entity_id, state_of
 from .conftest import FakeHeatPump
 
 PROFILE = PROFILES["therma_v_r32_2021"]
@@ -89,6 +89,11 @@ async def test_values_after_setup(
     assert state_of(hass, entry, "sensor", "flow_rate") == "20.0"
     assert state_of(hass, entry, "sensor", "water_pressure") == "1.5"
     assert state_of(hass, entry, "sensor", "compressor_frequency") == "45"
+    compressor = hass.states.get(
+        entity_id(hass, entry, "sensor", "compressor_frequency")
+    )
+    assert compressor.attributes["unit_of_measurement"] == "rps"
+    assert "device_class" not in compressor.attributes
     assert state_of(hass, entry, "sensor", "error_code") == "0"
     assert state_of(hass, entry, "sensor", "operation_state") == "heating"
     assert state_of(hass, entry, "sensor", "operation_mode") == "heat"

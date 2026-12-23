@@ -19,14 +19,14 @@ Dies ist ein privates Hobbyprojekt. Es steht in keiner Verbindung zu LG Electron
 
 - Verbindung über ein RS-485-zu-LAN-Gateway im Modus **Modbus TCP** oder im transparenten Modus (**RTU über TCP**) oder über einen **seriellen** USB-RS-485-Adapter
 - Einrichtung vollständig in der Oberfläche, ohne YAML
-- Sensoren: Vor- und Rücklauftemperatur, Warmwasserspeicher, Raum- und Außentemperatur, Durchfluss, Wasserdruck, Verdichterfrequenz, Betriebszustand, Fehlercode
+- Sensoren: Vor- und Rücklauftemperatur, Warmwasserspeicher, Raum- und Außentemperatur, Durchfluss, Wasserdruck, Verdichterdrehzahl, Betriebszustand, Fehlercode
 - Binärsensoren: Wasserpumpe, Verdichter, Abtauung, Heizstab (zwei Stufen), Heizstab Warmwasserspeicher, Störung, Heizen/Kühlen eingeschaltet, Warmwasser eingeschaltet, leiser Betrieb
 - Die aktuellen Einstellungen der Wärmepumpe als reine Anzeige: Betriebsart, Regelart, Solltemperaturen, Sollwertverschiebung im Auto-Modus, Energiezustand
 - Berechnete Sensoren:
   - **Wärmeleistung** in kW aus Durchfluss und Temperaturdifferenz
   - **Wärmeenergie** in kWh, nutzbar im Energie-Dashboard
   - **Entnommene Wärme** in kWh: die Wärme, die dem Wasser beim Abtauen oder Kühlen entzogen wird
-  - **Leistungszahl (COP)**, wenn Sie einen Sensor für die elektrische Leistung der Wärmepumpe auswählen
+  - **Leistungszahl (COP)** und **Leistungszahl 24 h (COP)**, wenn Sie einen Sensor für die elektrische Leistung der Wärmepumpe auswählen
 - Schonende Abfrage: Alle Werte werden in fünf Blockanfragen gelesen, immer nur eine Anfrage gleichzeitig, alle 10 bis 120 Sekunden (Standard 30)
 - Nach einem Verbindungsfehler werden alle Entitäten „nicht verfügbar“, und die Integration verbindet sich mit wachsendem Abstand neu (bis 5 Minuten)
 - Diagnose mit einem Rohdaten-Dump aller gelesenen Register
@@ -108,6 +108,8 @@ Beide Zähler bleiben über Neustarts erhalten. Zeit ohne Daten, etwa bei einem 
 
 **Leistungszahl (COP)** = Wärmeleistung / elektrische Leistung. Dafür ist ein Sensor nötig, der die elektrische Leistung der Wärmepumpe misst, denn die Wärmepumpe selbst liefert diesen Wert nicht. Beim Abtauen und unter 50 W wird keine Leistungszahl angezeigt.
 
+**Leistungszahl 24 h (COP)** = Netto-Wärme / elektrische Energie der letzten 24 Stunden. Netto-Wärme ist die abgegebene Wärme abzüglich der Wärme, die dem Wasser beim Abtauen entzogen wird. Die elektrische Energie wird aus dem Leistungssensor aufsummiert, einschließlich Bereitschaftsverbrauch. Zeit ohne Daten der Wärmepumpe oder ohne Wert des Leistungssensors wird nicht gezählt. Der Wert erscheint, sobald 0,1 kWh Strom gezählt sind, und umfasst bis dahin weniger als 24 Stunden; das Attribut „Erfasste Stunden“ zeigt, wie viel. Das Zeitfenster bleibt über Neustarts erhalten.
+
 ## Register am eigenen Gerät prüfen
 
 Die Registertabelle beruht auf der Modbus-Tabelle in LGs Installationshandbuch zur Therma V Monobloc 3 Series und ist aus Community-Quellen ergänzt. Sie kann an Ihrem Gerät abweichen. So prüfen Sie sie:
@@ -133,7 +135,8 @@ Die Adressen zählen ab 0. Das LG-Handbuch zählt ab 1 mit führender Typziffer:
 |---|---|---|---|---|
 | Coil | 0 / 1 / 2 | Heizen/Kühlen ein, Warmwasser ein, leiser Betrieb | – | einig |
 | Discrete | 1 / 3 / 4 / 13 | Wasserpumpe, Verdichter, Abtauung, Störung | – | einig |
-| Discrete | 0, 2, 5, 6, 7, 9 | Durchfluss zu niedrig, externe Pumpe, Warmwasserbereitung, Warmwasser-Desinfektion, leiser Betrieb aktiv, Solarpumpe | – | LG-Handbuch, standardmäßig deaktiviert |
+| Discrete | 0 | Durchflussstatus. LG-Handbuch: 1 = Durchfluss zu niedrig. Eine echte HM121M U33 meldet 1 im normalen Betrieb, deshalb zeigt die Entität nur an/aus | – | Bedeutung nicht bestätigt, standardmäßig deaktiviert |
+| Discrete | 2, 5, 6, 7, 9 | Externe Pumpe, Warmwasserbereitung, Warmwasser-Desinfektion, leiser Betrieb aktiv, Solarpumpe | – | LG-Handbuch, standardmäßig deaktiviert |
 | Discrete | 10 / 11 / 12 | Heizstab Stufe 1, Stufe 2, Heizstab Warmwasserspeicher | – | LG-Handbuch |
 | Input | 0 | Fehlercode | – | einig |
 | Input | 1 | Betriebszustand (0 Bereitschaft, 1 Kühlen, 2 Heizen) | – | LG-Handbuch |
@@ -142,7 +145,7 @@ Die Adressen zählen ab 0. Das LG-Handbuch zählt ab 1 mit führender Typziffer:
 | Input | 11 | Energiezustand Eingang (0 bis 8 wie Holding 9) | – | LG-Handbuch, standardmäßig deaktiviert |
 | Input | 12 | Außentemperatur | 0,1 °C, mit Vorzeichen | einig |
 | Input | 13 | Wasserdruck | 0,1 bar | eine Quelle nennt 0,01 bar |
-| Input | 24 | Verdichterfrequenz | Hz | eine Quelle rechnet in U/min um |
+| Input | 24 | Verdichterdrehzahl | rps (Umdrehungen pro Sekunde, dieselbe Zahl wie Hz) | nicht im LG-Handbuch; eine Quelle rechnet in U/min um |
 | Input | 4, 6, 9, 10 | Temperatur nach Heizstab, Solarkollektor, Kreis 2 | 0,1 °C | zwei Quellen, standardmäßig deaktiviert |
 | Input | 18, 19, 22, 23 | Sauggas, Heißgas, Hoch- und Niederdruck | 0,1 °C, 0,01 bar | Skalierung der Drücke aus einer Quelle, standardmäßig deaktiviert |
 | Input | 16, 17, 20, 21 | Kältemittelleitung (Eintritt, Austritt), Verdampfer (Eintritt, Austritt) | 0,1 °C | von den Quellen verschieden benannt, standardmäßig deaktiviert |

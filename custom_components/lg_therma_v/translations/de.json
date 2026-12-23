@@ -131,7 +131,7 @@
         "name": "Leiser Betrieb"
       },
       "water_flow_status": {
-        "name": "Durchfluss zu niedrig"
+        "name": "Durchflussstatus"
       },
       "water_pump": {
         "name": "Wasserpumpe"
@@ -240,7 +240,7 @@
         "name": "Niederdruck Kältekreis"
       },
       "compressor_frequency": {
-        "name": "Verdichterfrequenz"
+        "name": "Verdichterdrehzahl"
       },
       "operation_mode": {
         "name": "Betriebsart",
@@ -312,6 +312,20 @@
       },
       "cop": {
         "name": "Leistungszahl (COP)"
+      },
+      "cop_24h": {
+        "name": "Leistungszahl 24 h (COP)",
+        "state_attributes": {
+          "thermal_energy": {
+            "name": "Netto-Wärme (kWh)"
+          },
+          "electrical_energy": {
+            "name": "Elektrische Energie (kWh)"
+          },
+          "hours_covered": {
+            "name": "Erfasste Stunden"
+          }
+        }
       }
     },
     "switch": {
