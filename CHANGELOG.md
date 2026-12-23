@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 – 2026-12-23
+
+First version that was checked against a real heat pump (reading only).
 
 - Logo of the integration for light and dark themes, next to the icon
 - A flow rate of 0 while the water pump runs and a water pressure of 0 are shown as "unknown", because the heat pump does not provide the value; thermal power and energy no longer show 0 in this case
@@ -42,7 +44,9 @@ First release. By default the integration only reads and never sends a write req
 
 ---
 
-## Unveröffentlicht
+## 0.2.0 – 23.12.2026
+
+Erste Version, die an einer echten Wärmepumpe geprüft wurde (nur Lesen).
 
 - Logo der Integration für helles und dunkles Design, zusätzlich zum Symbol
 - Durchfluss 0 bei laufender Wasserpumpe und Wasserdruck 0 werden als „unbekannt“ angezeigt, weil die Wärmepumpe den Wert nicht liefert; Wärmeleistung und Energie zeigen dann nicht mehr 0
