@@ -133,7 +133,7 @@ Die Adressen zählen ab 0. Das LG-Handbuch zählt ab 1 mit führender Typziffer:
 |---|---|---|---|---|
 | Coil | 0 / 1 / 2 | Heizen/Kühlen ein, Warmwasser ein, leiser Betrieb | – | einig |
 | Discrete | 1 / 3 / 4 / 13 | Wasserpumpe, Verdichter, Abtauung, Störung | – | einig |
-| Discrete | 0, 2, 5, 6, 7, 8, 9 | Durchfluss zu niedrig, externe Pumpe, Warmwasserbereitung, Warmwasser-Desinfektion, leiser Betrieb aktiv, Kühlbetrieb aktiv, Solarpumpe | – | LG-Handbuch, standardmäßig deaktiviert |
+| Discrete | 0, 2, 5, 6, 7, 9 | Durchfluss zu niedrig, externe Pumpe, Warmwasserbereitung, Warmwasser-Desinfektion, leiser Betrieb aktiv, Solarpumpe | – | LG-Handbuch, standardmäßig deaktiviert |
 | Discrete | 10 / 11 / 12 | Heizstab Stufe 1, Stufe 2, Heizstab Warmwasserspeicher | – | LG-Handbuch |
 | Input | 0 | Fehlercode | – | einig |
 | Input | 1 | Betriebszustand (0 Bereitschaft, 1 Kühlen, 2 Heizen) | – | LG-Handbuch |

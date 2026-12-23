@@ -23,6 +23,8 @@ Notes on single addresses:
 * discrete 6 is the disinfection of the hot water tank (LG manual), not its
   heater. The key "dhw_tank_heater" is kept so that existing entities stay.
   The heater of the tank is discrete 12.
+* discrete 8 is the cooling status in the LG manual, but a real unit reported
+  1 while it was heating. It has no entity; input 1 shows the state.
 * the scale of input 13 (0.1 bar here, one source says 0.01 bar), input 24
   (Hz here, one source converts to rpm) and the scale of input 22/23 are not
   confirmed
@@ -40,6 +42,9 @@ holding 2. They are therefore only written if the user switches on the
 experimental set points. Holding 9 (energy state) is written by evcc on newer
 units; the heat pump only follows it if the energy state is set to "Modbus" on
 its remote.
+
+A real unit answered none of the input registers 25-62 and no holding
+register 23-61, so it provides neither energy counters nor a pump capacity.
 
 Deliberately not used: holding 1 is never written; coils 3-5 (start
 disinfection, emergency stop, emergency operation) are neither read nor
@@ -186,13 +191,6 @@ BINARY_SENSORS: tuple[BinarySensorDef, ...] = (
         register_type=DISCRETE,
         address=7,
         entity_category=EntityCategory.DIAGNOSTIC,
-        enabled_default=False,
-    ),
-    BinarySensorDef(
-        key="cooling_active",
-        register_type=DISCRETE,
-        address=8,
-        device_class=BinarySensorDeviceClass.RUNNING,
         enabled_default=False,
     ),
     BinarySensorDef(

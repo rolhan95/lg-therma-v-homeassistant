@@ -1,6 +1,6 @@
 """Build translations/en.json and translations/de.json from one table.
 
-Version 1.4.0 (2026-12-23): energy state, heaters, solar pump, cooling; names of
+Version 1.4.0 (2026-12-23): energy state, heaters, solar pump; names of
     the flow status and the disinfection corrected after the LG manual.
 Version 1.3.0 (2026-12-23): options for the flow rate, names of four sensors of
     the refrigerant circuit.
@@ -295,7 +295,6 @@ T: dict[str, Any] = {
             "silent_mode_status": {
                 "name": ("Silent mode active", "Leiser Betrieb aktiv")
             },
-            "cooling_active": {"name": ("Cooling active", "Kühlbetrieb aktiv")},
             "solar_pump": {"name": ("Solar pump", "Solarpumpe")},
             "backup_heater_step1": {
                 "name": ("Backup heater step 1", "Heizstab Stufe 1")

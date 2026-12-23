@@ -154,9 +154,6 @@
       "silent_mode_status": {
         "name": "Leiser Betrieb aktiv"
       },
-      "cooling_active": {
-        "name": "Kühlbetrieb aktiv"
-      },
       "solar_pump": {
         "name": "Solarpumpe"
       },

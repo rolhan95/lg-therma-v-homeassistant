@@ -133,7 +133,7 @@ Addresses are counted from 0. The LG manual counts from 1 with a leading type di
 |---|---|---|---|---|
 | Coil | 0 / 1 / 2 | Heating/cooling on, hot water on, silent mode | – | agree |
 | Discrete | 1 / 3 / 4 / 13 | Water pump, compressor, defrost, error | – | agree |
-| Discrete | 0, 2, 5, 6, 7, 8, 9 | Flow rate too low, external pump, hot water heating, hot water disinfection, silent mode active, cooling active, solar pump | – | LG manual, disabled by default |
+| Discrete | 0, 2, 5, 6, 7, 9 | Flow rate too low, external pump, hot water heating, hot water disinfection, silent mode active, solar pump | – | LG manual, disabled by default |
 | Discrete | 10 / 11 / 12 | Backup heater step 1, step 2, hot water tank heater | – | LG manual |
 | Input | 0 | Error code | – | agree |
 | Input | 1 | Operating state (0 standby, 1 cooling, 2 heating) | – | LG manual |

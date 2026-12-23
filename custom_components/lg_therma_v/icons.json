@@ -22,9 +22,6 @@
       "dhw_tank_heater": {
         "default": "mdi:bacteria-outline"
       },
-      "cooling_active": {
-        "default": "mdi:snowflake"
-      },
       "backup_heater_step1": {
         "default": "mdi:heating-coil"
       },

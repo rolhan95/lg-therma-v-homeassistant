@@ -154,9 +154,6 @@
       "silent_mode_status": {
         "name": "Silent mode active"
       },
-      "cooling_active": {
-        "name": "Cooling active"
-      },
       "solar_pump": {
         "name": "Solar pump"
       },
