@@ -3,6 +3,7 @@
 ## 0.3.0 – 2026-12-23
 
 - New: sensor "COP (24 h)", net heat divided by electrical energy over the last 24 hours. It needs the sensor for the electrical power, like the COP
+- Changed: "Compressor frequency" is now called "Compressor speed" and is shown in rps (revolutions per second) instead of Hz. The number and the entity ID stay the same; Home Assistant asks once to confirm the new unit of the statistics
 - Fixed: the binary sensor "Flow rate too low" showed "Problem" on a heat pump that runs normally. It is now called "Water flow status" and only shows on/off, because the meaning of the value is not confirmed for this model series. The entity ID stays the same
 
 ## 0.2.0 – 2026-12-23
@@ -52,6 +53,7 @@ First release. By default the integration only reads and never sends a write req
 ## 0.3.0 – 23.12.2026
 
 - Neu: Sensor „Leistungszahl 24 h (COP)“, Netto-Wärme geteilt durch elektrische Energie der letzten 24 Stunden. Er braucht wie die Leistungszahl den Sensor für die elektrische Leistung
+- Geändert: „Verdichterfrequenz“ heißt jetzt „Verdichterdrehzahl“ und wird in rps (Umdrehungen pro Sekunde) statt in Hz angezeigt. Zahl und Entitäts-ID bleiben gleich; Home Assistant fragt einmal, ob die neue Einheit der Statistik bestätigt werden soll
 - Behoben: Der Binärsensor „Durchfluss zu niedrig“ zeigte „Problem“ an einer Wärmepumpe, die normal läuft. Er heißt jetzt „Durchflussstatus“ und zeigt nur an/aus, weil die Bedeutung des Werts für diese Baureihe nicht bestätigt ist. Die Entitäts-ID bleibt gleich
 
 ## 0.2.0 – 23.12.2026

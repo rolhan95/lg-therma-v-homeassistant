@@ -1,6 +1,6 @@
 """Build translations/en.json and translations/de.json from one table.
 
-Version 1.5.0 (2026-12-23): COP over 24 hours.
+Version 1.5.0 (2026-12-23): COP over 24 hours, compressor speed.
 Version 1.4.1 (2026-12-23): flow status named neutrally.
 Version 1.4.0 (2026-12-23): energy state, heaters, solar pump; names of
     the flow status and the disinfection corrected after the LG manual.
@@ -381,7 +381,7 @@ T: dict[str, Any] = {
                 "name": ("Refrigerant low pressure", "Niederdruck Kältekreis")
             },
             "compressor_frequency": {
-                "name": ("Compressor frequency", "Verdichterfrequenz")
+                "name": ("Compressor speed", "Verdichterdrehzahl")
             },
             "operation_mode": {
                 "name": ("Operating mode", "Betriebsart"),

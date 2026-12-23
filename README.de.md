@@ -19,7 +19,7 @@ Dies ist ein privates Hobbyprojekt. Es steht in keiner Verbindung zu LG Electron
 
 - Verbindung über ein RS-485-zu-LAN-Gateway im Modus **Modbus TCP** oder im transparenten Modus (**RTU über TCP**) oder über einen **seriellen** USB-RS-485-Adapter
 - Einrichtung vollständig in der Oberfläche, ohne YAML
-- Sensoren: Vor- und Rücklauftemperatur, Warmwasserspeicher, Raum- und Außentemperatur, Durchfluss, Wasserdruck, Verdichterfrequenz, Betriebszustand, Fehlercode
+- Sensoren: Vor- und Rücklauftemperatur, Warmwasserspeicher, Raum- und Außentemperatur, Durchfluss, Wasserdruck, Verdichterdrehzahl, Betriebszustand, Fehlercode
 - Binärsensoren: Wasserpumpe, Verdichter, Abtauung, Heizstab (zwei Stufen), Heizstab Warmwasserspeicher, Störung, Heizen/Kühlen eingeschaltet, Warmwasser eingeschaltet, leiser Betrieb
 - Die aktuellen Einstellungen der Wärmepumpe als reine Anzeige: Betriebsart, Regelart, Solltemperaturen, Sollwertverschiebung im Auto-Modus, Energiezustand
 - Berechnete Sensoren:
@@ -145,7 +145,7 @@ Die Adressen zählen ab 0. Das LG-Handbuch zählt ab 1 mit führender Typziffer:
 | Input | 11 | Energiezustand Eingang (0 bis 8 wie Holding 9) | – | LG-Handbuch, standardmäßig deaktiviert |
 | Input | 12 | Außentemperatur | 0,1 °C, mit Vorzeichen | einig |
 | Input | 13 | Wasserdruck | 0,1 bar | eine Quelle nennt 0,01 bar |
-| Input | 24 | Verdichterfrequenz | Hz | eine Quelle rechnet in U/min um |
+| Input | 24 | Verdichterdrehzahl | rps (Umdrehungen pro Sekunde, dieselbe Zahl wie Hz) | nicht im LG-Handbuch; eine Quelle rechnet in U/min um |
 | Input | 4, 6, 9, 10 | Temperatur nach Heizstab, Solarkollektor, Kreis 2 | 0,1 °C | zwei Quellen, standardmäßig deaktiviert |
 | Input | 18, 19, 22, 23 | Sauggas, Heißgas, Hoch- und Niederdruck | 0,1 °C, 0,01 bar | Skalierung der Drücke aus einer Quelle, standardmäßig deaktiviert |
 | Input | 16, 17, 20, 21 | Kältemittelleitung (Eintritt, Austritt), Verdampfer (Eintritt, Austritt) | 0,1 °C | von den Quellen verschieden benannt, standardmäßig deaktiviert |

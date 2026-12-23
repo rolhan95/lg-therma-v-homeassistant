@@ -28,7 +28,8 @@ Notes on single addresses:
 * discrete 8 is the cooling status in the LG manual, but a real unit reported
   1 while it was heating. It has no entity; input 1 shows the state.
 * the scale of input 13 (0.1 bar here, one source says 0.01 bar), input 24
-  (Hz here, one source converts to rpm) and the scale of input 22/23 are not
+  (revolutions per second here, the same number as Hz; one source converts to
+  rpm) and the scale of input 22/23 are not
   confirmed
 * input 16, 17, 20 and 21 are named differently by the sources. The names
   used here (refrigerant pipe, evaporator) fit the values of a real unit but
@@ -60,7 +61,6 @@ from homeassistant.components.number import NumberDeviceClass
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.const import (
     EntityCategory,
-    UnitOfFrequency,
     UnitOfPressure,
     UnitOfTemperature,
     UnitOfVolumeFlowRate,
@@ -359,8 +359,8 @@ SENSORS: tuple[SensorDef, ...] = (
         key="compressor_frequency",
         register_type=INPUT,
         address=24,
-        unit=UnitOfFrequency.HERTZ,
-        device_class=SensorDeviceClass.FREQUENCY,
+        # revolutions per second; the same number as the frequency in Hz
+        unit="rps",
         state_class=SensorStateClass.MEASUREMENT,
         precision=0,
     ),

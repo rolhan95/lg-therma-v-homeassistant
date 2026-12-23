@@ -19,7 +19,7 @@ This is a private hobby project. It is not affiliated with LG Electronics.
 
 - Connection through an RS-485 to LAN gateway in **Modbus TCP** mode or in transparent mode (**RTU over TCP**), or through a **serial** USB RS-485 adapter
 - Setup entirely in the user interface, no YAML
-- Sensors: water inlet and outlet temperature, hot water tank, room and outdoor temperature, flow rate, water pressure, compressor frequency, operating state, error code
+- Sensors: water inlet and outlet temperature, hot water tank, room and outdoor temperature, flow rate, water pressure, compressor speed, operating state, error code
 - Binary sensors: water pump, compressor, defrosting, backup heater (two steps), hot water tank heater, error, heating/cooling enabled, hot water enabled, silent mode
 - The current settings of the heat pump as read-only sensors: operating mode, control method, target temperatures, auto mode offset, energy state
 - Calculated sensors:
@@ -145,7 +145,7 @@ Addresses are counted from 0. The LG manual counts from 1 with a leading type di
 | Input | 11 | Energy state input (0 to 8 as holding 9) | – | LG manual, disabled by default |
 | Input | 12 | Outdoor temperature | 0.1 °C, signed | agree |
 | Input | 13 | Water pressure | 0.1 bar | one source says 0.01 bar |
-| Input | 24 | Compressor frequency | Hz | one source converts to rpm |
+| Input | 24 | Compressor speed | rps (revolutions per second, the same number as Hz) | not in the LG manual; one source converts to rpm |
 | Input | 4, 6, 9, 10 | Backup heater outlet, solar collector, circuit 2 | 0.1 °C | two sources, disabled by default |
 | Input | 18, 19, 22, 23 | Suction gas, discharge gas, high and low pressure | 0.1 °C, 0.01 bar | scale of the pressures from one source, disabled by default |
 | Input | 16, 17, 20, 21 | Refrigerant pipe (inlet, outlet), evaporator (inlet, outlet) | 0.1 °C | named differently by the sources, disabled by default |

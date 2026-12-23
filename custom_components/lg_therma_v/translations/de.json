@@ -240,7 +240,7 @@
         "name": "Niederdruck Kältekreis"
       },
       "compressor_frequency": {
-        "name": "Verdichterfrequenz"
+        "name": "Verdichterdrehzahl"
       },
       "operation_mode": {
         "name": "Betriebsart",

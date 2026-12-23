@@ -240,7 +240,7 @@
         "name": "Refrigerant low pressure"
       },
       "compressor_frequency": {
-        "name": "Compressor frequency"
+        "name": "Compressor speed"
       },
       "operation_mode": {
         "name": "Operating mode",
