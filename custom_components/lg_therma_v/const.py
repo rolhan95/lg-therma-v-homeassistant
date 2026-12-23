@@ -76,6 +76,11 @@ REPROBE_INTERVAL: Final = 3600
 SPECIFIC_HEAT_WATER: Final = 4.186  # kJ/(kg*K), water at about 1 kg/l
 # Below this electrical power no COP is calculated (standby consumption).
 MIN_POWER_FOR_COP: Final = 50.0  # W
+# COP over 24 hours: energy is collected in time slots of this length, and no
+# value is shown below this electrical energy (too little data).
+COP_WINDOW_SLOT_SECONDS: Final = 300
+COP_WINDOW_SLOTS: Final = 288  # 24 hours
+MIN_ENERGY_FOR_COP_24H: Final = 0.1  # kWh
 
 # Service
 SERVICE_READ_REGISTER: Final = "read_register"
@@ -90,3 +95,4 @@ KEY_THERMAL_POWER: Final = "thermal_power"
 KEY_THERMAL_ENERGY: Final = "thermal_energy"
 KEY_EXTRACTED_ENERGY: Final = "extracted_energy"
 KEY_COP: Final = "cop"
+KEY_COP_24H: Final = "cop_24h"

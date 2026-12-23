@@ -19,7 +19,9 @@ need their own profile.
 
 Notes on single addresses:
 
-* discrete 0 is 1 if the flow rate is too LOW (LG manual)
+* discrete 0 is 1 if the flow rate is too LOW according to the LG manual. A
+  real HM121M U33 reports 1 all the time while it heats without an error, so
+  the entity shows the bare value (on/off) and makes no statement.
 * discrete 6 is the disinfection of the hot water tank (LG manual), not its
   heater. The key "dhw_tank_heater" is kept so that existing entities stay.
   The heater of the tank is discrete 12.
@@ -33,8 +35,7 @@ Notes on single addresses:
   are not confirmed, so the entities are disabled by default.
 
 Some units answer input 8 (flow rate) and input 13 (water pressure) with 0
-although water circulates. Such a 0 is shown as "unknown". Discrete 0 was
-seen as 1 on such a unit, so it is not reliable there.
+although water circulates. Such a 0 is shown as "unknown".
 
 Writing: reading and writing of coils 0-2 is confirmed by all sources.
 Writing of holding registers is not: some users report write errors for
@@ -147,8 +148,8 @@ BINARY_SENSORS: tuple[BinarySensorDef, ...] = (
         key="water_flow_status",
         register_type=DISCRETE,
         address=0,
-        # on = flow rate too low
-        device_class=BinarySensorDeviceClass.PROBLEM,
+        # Meaning not confirmed (see the notes above): no device class, so
+        # the entity shows on/off and never "problem".
         entity_category=EntityCategory.DIAGNOSTIC,
         enabled_default=False,
     ),

@@ -59,6 +59,9 @@
       },
       "cop": {
         "default": "mdi:gauge"
+      },
+      "cop_24h": {
+        "default": "mdi:gauge"
       }
     },
     "switch": {

@@ -131,7 +131,7 @@
         "name": "Silent mode"
       },
       "water_flow_status": {
-        "name": "Flow rate too low"
+        "name": "Water flow status"
       },
       "water_pump": {
         "name": "Water pump"
@@ -312,6 +312,20 @@
       },
       "cop": {
         "name": "COP"
+      },
+      "cop_24h": {
+        "name": "COP (24 h)",
+        "state_attributes": {
+          "thermal_energy": {
+            "name": "Net heat (kWh)"
+          },
+          "electrical_energy": {
+            "name": "Electrical energy (kWh)"
+          },
+          "hours_covered": {
+            "name": "Hours covered"
+          }
+        }
       }
     },
     "switch": {

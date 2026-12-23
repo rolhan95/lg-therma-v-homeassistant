@@ -6,6 +6,8 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.const import STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.entity_component import DATA_INSTANCES
+from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant.common import (
     MockConfigEntry,
@@ -19,6 +21,7 @@ from custom_components.lg_therma_v.const import (
     CONF_SCAN_INTERVAL,
 )
 from custom_components.lg_therma_v.coordinator import thermal_power_kw
+from custom_components.lg_therma_v.sensor import CopWindowData
 
 from .common import advance, entity_id, state_of
 from .conftest import FakeHeatPump
@@ -211,16 +214,215 @@ async def test_cop_is_unknown_during_defrost(
     assert state_of(hass, config_entry, "sensor", "cop") == STATE_UNKNOWN
 
 
+COP_OPTIONS = {CONF_SCAN_INTERVAL: 30, CONF_POWER_SENSOR: "sensor.hp_power"}
+
+
+async def _setup_cop(
+    hass: HomeAssistant, entry: MockConfigEntry, power: str = "2000"
+) -> None:
+    """Set up the entry with a power sensor."""
+    hass.config_entries.async_update_entry(entry, options=COP_OPTIONS)
+    hass.states.async_set("sensor.hp_power", power, {"unit_of_measurement": "W"})
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_cop_24h_divides_heat_by_electrical_energy(
+    hass: HomeAssistant,
+    heat_pump: FakeHeatPump,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Both energies are added up; the value needs 0.1 kWh of electricity."""
+    await _setup_cop(hass, config_entry)
+    assert state_of(hass, config_entry, "sensor", "cop_24h") == STATE_UNKNOWN
+
+    # 2 kW for 150 s are 0.083 kWh: not enough yet
+    for _ in range(5):
+        await advance(hass, freezer, 30)
+    assert state_of(hass, config_entry, "sensor", "cop_24h") == STATE_UNKNOWN
+
+    for _ in range(3):
+        await advance(hass, freezer, 30)
+    state = hass.states.get(entity_id(hass, config_entry, "sensor", "cop_24h"))
+    assert float(state.state) == pytest.approx(POWER / 2, abs=0.01)
+    assert state.attributes["electrical_energy"] == pytest.approx(
+        2 * 240 / 3600, abs=1e-3
+    )
+    assert state.attributes["thermal_energy"] == pytest.approx(
+        POWER * 240 / 3600, abs=1e-3
+    )
+    assert state.attributes["state_class"] == "measurement"
+
+    # half the electrical power from now on: the mean moves, it does not jump
+    hass.states.async_set("sensor.hp_power", "1000", {"unit_of_measurement": "W"})
+    await advance(hass, freezer, 30)
+    await advance(hass, freezer, 30)
+    electrical = (2000 * 240 + 1500 * 30 + 1000 * 30) / 3_600_000
+    assert float(state_of(hass, config_entry, "sensor", "cop_24h")) == pytest.approx(
+        POWER * 300 / 3600 / electrical, abs=0.01
+    )
+
+
+async def test_cop_24h_counts_defrost_and_standby(
+    hass: HomeAssistant,
+    heat_pump: FakeHeatPump,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Heat taken out of the water lowers the value, electricity always counts."""
+    await _setup_cop(hass, config_entry)
+    for _ in range(8):
+        await advance(hass, freezer, 30)
+    before = float(state_of(hass, config_entry, "sensor", "cop_24h"))
+
+    # defrost: the outlet is colder than the inlet
+    heat_pump.registers["discrete"][4] = 1
+    heat_pump.registers["input"][3] = 250
+    for _ in range(4):
+        await advance(hass, freezer, 30)
+    state = hass.states.get(entity_id(hass, config_entry, "sensor", "cop_24h"))
+    assert float(state.state) < before
+    # 240 s heating, 30 s with a mean of zero, 90 s of defrost
+    assert state.attributes["thermal_energy"] == pytest.approx(
+        POWER * (240 - 90) / 3600, abs=1e-3
+    )
+    assert state.attributes["electrical_energy"] == pytest.approx(
+        2 * 360 / 3600, abs=1e-3
+    )
+
+
+async def test_cop_24h_skips_intervals_without_data(
+    hass: HomeAssistant,
+    heat_pump: FakeHeatPump,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Without a power value or without the heat pump nothing is counted."""
+    await _setup_cop(hass, config_entry)
+    for _ in range(8):
+        await advance(hass, freezer, 30)
+    sensor = entity_id(hass, config_entry, "sensor", "cop_24h")
+    counted = dict(hass.states.get(sensor).attributes)
+
+    # the power sensor has no value: neither heat nor electricity is added
+    hass.states.async_set("sensor.hp_power", "unavailable")
+    await advance(hass, freezer, 30)
+    await advance(hass, freezer, 30)
+    hass.states.async_set("sensor.hp_power", "2000", {"unit_of_measurement": "W"})
+    await advance(hass, freezer, 30)
+    attributes = hass.states.get(sensor).attributes
+    assert attributes["thermal_energy"] == counted["thermal_energy"]
+    assert attributes["electrical_energy"] == counted["electrical_energy"]
+
+    # the heat pump does not answer for longer than the allowed gap
+    heat_pump.respond = False
+    await advance(hass, freezer, 30)
+    await advance(hass, freezer, 60)
+    assert hass.states.get(sensor).state == "unavailable"
+    heat_pump.respond = True
+    await advance(hass, freezer, 120)
+    attributes = hass.states.get(sensor).attributes
+    assert attributes["electrical_energy"] == counted["electrical_energy"]
+
+    # the next complete interval counts again
+    await advance(hass, freezer, 30)
+    assert hass.states.get(sensor).attributes["electrical_energy"] == pytest.approx(
+        counted["electrical_energy"] + 2 * 30 / 3600, abs=1e-3
+    )
+
+
+async def test_cop_24h_forgets_what_is_older_than_the_window(
+    hass: HomeAssistant,
+    heat_pump: FakeHeatPump,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """After 24 hours the energy of today no longer counts."""
+    await _setup_cop(hass, config_entry)
+    for _ in range(8):
+        await advance(hass, freezer, 30)
+    assert state_of(hass, config_entry, "sensor", "cop_24h") != STATE_UNKNOWN
+
+    await advance(hass, freezer, 24 * 3600 + 600)
+    state = hass.states.get(entity_id(hass, config_entry, "sensor", "cop_24h"))
+    assert state.state == STATE_UNKNOWN
+    assert state.attributes["hours_covered"] == 0
+
+
+@pytest.mark.parametrize(
+    ("stored", "expected"),
+    [
+        ("valid", "3.5"),
+        ({"slots": [["x", 1, 2]]}, STATE_UNKNOWN),
+        ({"other": 1}, STATE_UNKNOWN),
+    ],
+)
+async def test_cop_24h_window_is_restored(
+    hass: HomeAssistant,
+    heat_pump: FakeHeatPump,
+    config_entry: MockConfigEntry,
+    stored,
+    expected: str,
+) -> None:
+    """The window survives a restart; slots that are too old are dropped."""
+    registry = er.async_get(hass)
+    cop = registry.async_get_or_create(
+        "sensor",
+        "lg_therma_v",
+        f"{config_entry.entry_id}_cop_24h",
+        config_entry=config_entry,
+    )
+    slot = int(dt_util.utcnow().timestamp()) // 300
+    if stored == "valid":
+        stored = {"slots": [[slot - 400, 50.0, 1.0], [slot - 10, 7.0, 2.0]]}
+    mock_restore_cache_with_extra_data(hass, [(State(cop.entity_id, "3.1"), stored)])
+    await _setup_cop(hass, config_entry)
+
+    state = hass.states.get(cop.entity_id)
+    assert state.state == expected
+    if expected != STATE_UNKNOWN:
+        assert state.attributes["thermal_energy"] == 7.0
+        assert state.attributes["electrical_energy"] == 2.0
+        assert state.attributes["hours_covered"] == 0.1
+
+
+async def test_cop_24h_window_is_stored(
+    hass: HomeAssistant,
+    heat_pump: FakeHeatPump,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """What is stored with the state can be read back as the same window."""
+    await _setup_cop(hass, config_entry)
+    for _ in range(8):
+        await advance(hass, freezer, 30)
+    sensor = hass.data[DATA_INSTANCES]["sensor"].get_entity(
+        entity_id(hass, config_entry, "sensor", "cop_24h")
+    )
+    stored = sensor.extra_restore_state_data.as_dict()
+    restored = CopWindowData.from_dict(stored)
+    assert restored is not None
+    assert sum(heat for heat, _ in restored.slots.values()) == pytest.approx(
+        POWER * 240 / 3600, abs=1e-4
+    )
+    assert sum(el for _, el in restored.slots.values()) == pytest.approx(
+        2 * 240 / 3600, abs=1e-4
+    )
+
+
 async def test_cop_sensor_only_with_power_sensor(
     hass: HomeAssistant, heat_pump: FakeHeatPump, config_entry: MockConfigEntry
 ) -> None:
     """No power sensor, no COP entity; removing the sensor removes the entity."""
     registry = er.async_get(hass)
     unique_id = f"{config_entry.entry_id}_cop"
+    unique_id_24h = f"{config_entry.entry_id}_cop_24h"
 
     assert await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
     assert registry.async_get_entity_id("sensor", "lg_therma_v", unique_id) is None
+    assert registry.async_get_entity_id("sensor", "lg_therma_v", unique_id_24h) is None
 
     hass.states.async_set("sensor.hp_power", "2000", {"unit_of_measurement": "W"})
     hass.config_entries.async_update_entry(
@@ -230,6 +432,7 @@ async def test_cop_sensor_only_with_power_sensor(
     await hass.config_entries.async_reload(config_entry.entry_id)
     await hass.async_block_till_done()
     assert registry.async_get_entity_id("sensor", "lg_therma_v", unique_id)
+    assert registry.async_get_entity_id("sensor", "lg_therma_v", unique_id_24h)
 
     hass.config_entries.async_update_entry(
         config_entry, options={CONF_SCAN_INTERVAL: 30}
@@ -237,6 +440,7 @@ async def test_cop_sensor_only_with_power_sensor(
     await hass.config_entries.async_reload(config_entry.entry_id)
     await hass.async_block_till_done()
     assert registry.async_get_entity_id("sensor", "lg_therma_v", unique_id) is None
+    assert registry.async_get_entity_id("sensor", "lg_therma_v", unique_id_24h) is None
 
 
 async def test_heater_status_and_energy_state(
@@ -254,6 +458,18 @@ async def test_heater_status_and_energy_state(
         assert state_of(hass, config_entry, "binary_sensor", key) == expected
     assert state_of(hass, config_entry, "sensor", "energy_state") == "normal"
     assert heat_pump.writes == []
+
+
+async def test_flow_status_makes_no_statement(
+    hass: HomeAssistant, heat_pump: FakeHeatPump, loaded_entry: MockConfigEntry
+) -> None:
+    """The flow status is not confirmed: it is never shown as a problem."""
+    registry = er.async_get(hass)
+    entry = registry.async_get(
+        entity_id(hass, loaded_entry, "binary_sensor", "water_flow_status")
+    )
+    assert entry.original_device_class is None
+    assert entry.disabled_by is er.RegistryEntryDisabler.INTEGRATION
 
 
 async def test_disabled_by_default_entities(
