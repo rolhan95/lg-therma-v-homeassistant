@@ -18,6 +18,21 @@
       },
       "defrost": {
         "default": "mdi:snowflake-melt"
+      },
+      "dhw_tank_heater": {
+        "default": "mdi:bacteria-outline"
+      },
+      "cooling_active": {
+        "default": "mdi:snowflake"
+      },
+      "backup_heater_step1": {
+        "default": "mdi:heating-coil"
+      },
+      "backup_heater_step2": {
+        "default": "mdi:heating-coil"
+      },
+      "dhw_booster_heater": {
+        "default": "mdi:heating-coil"
       }
     },
     "sensor": {
@@ -40,6 +55,9 @@
         "default": "mdi:plus-minus-variant"
       },
       "energy_state": {
+        "default": "mdi:transmission-tower"
+      },
+      "energy_state_input": {
         "default": "mdi:transmission-tower"
       },
       "cop": {
@@ -65,6 +83,9 @@
     "select": {
       "operation_mode": {
         "default": "mdi:thermostat"
+      },
+      "energy_state": {
+        "default": "mdi:transmission-tower"
       }
     }
   },

@@ -78,12 +78,12 @@
       },
       "write": {
         "title": "Set points",
-        "description": "Writing set points and the operating mode is not confirmed for all devices of this series. Some heat pumps reject these writes. If that happens, you get an error message and a repair notice, and nothing is changed.",
+        "description": "Writing set points, the operating mode and the energy state is not confirmed for all devices of this series. Some heat pumps reject these writes. If that happens, you get an error message and a repair notice, and nothing is changed.",
         "data": {
-          "experimental_setpoints": "Allow writing set points and operating mode (experimental)"
+          "experimental_setpoints": "Allow writing set points, operating mode and energy state (experimental)"
         },
         "data_description": {
-          "experimental_setpoints": "On: target temperature circuit 1, auto mode offset and hot water target temperature become number fields with fixed limits, the operating mode becomes a selection. Off: these values stay read-only sensors."
+          "experimental_setpoints": "On: target temperature circuit 1, auto mode offset and hot water target temperature become number fields with fixed limits, operating mode and energy state become selections. The heat pump only follows the energy state if it is set to Modbus on its remote. Off: these values stay read-only sensors."
         }
       },
       "setpoints": {
@@ -131,7 +131,7 @@
         "name": "Silent mode"
       },
       "water_flow_status": {
-        "name": "Water flow"
+        "name": "Flow rate too low"
       },
       "water_pump": {
         "name": "Water pump"
@@ -149,10 +149,25 @@
         "name": "Hot water heating"
       },
       "dhw_tank_heater": {
-        "name": "Hot water tank heater"
+        "name": "Hot water disinfection"
       },
       "silent_mode_status": {
         "name": "Silent mode active"
+      },
+      "cooling_active": {
+        "name": "Cooling active"
+      },
+      "solar_pump": {
+        "name": "Solar pump"
+      },
+      "backup_heater_step1": {
+        "name": "Backup heater step 1"
+      },
+      "backup_heater_step2": {
+        "name": "Backup heater step 2"
+      },
+      "dhw_booster_heater": {
+        "name": "Hot water tank heater"
       },
       "error": {
         "name": "Error"
@@ -262,7 +277,32 @@
         "name": "Hot water target temperature"
       },
       "energy_state": {
-        "name": "Energy state"
+        "name": "Energy state",
+        "state": {
+          "not_used": "Not used",
+          "forced_off": "Forced off (SG Ready 1)",
+          "normal": "Normal operation (SG Ready 2)",
+          "on_recommendation": "On recommendation (SG Ready 3)",
+          "on_command": "On command (SG Ready 4)",
+          "on_command_step2": "On command step 2",
+          "on_recommendation_step1": "On recommendation step 1",
+          "energy_saving": "Energy saving",
+          "super_energy_saving": "Super energy saving"
+        }
+      },
+      "energy_state_input": {
+        "name": "Energy state input",
+        "state": {
+          "not_used": "Not used",
+          "forced_off": "Forced off (SG Ready 1)",
+          "normal": "Normal operation (SG Ready 2)",
+          "on_recommendation": "On recommendation (SG Ready 3)",
+          "on_command": "On command (SG Ready 4)",
+          "on_command_step2": "On command step 2",
+          "on_recommendation_step1": "On recommendation step 1",
+          "energy_saving": "Energy saving",
+          "super_energy_saving": "Super energy saving"
+        }
       },
       "thermal_power": {
         "name": "Thermal power"
@@ -306,6 +346,20 @@
           "cool": "Cooling",
           "auto": "Auto",
           "heat": "Heating"
+        }
+      },
+      "energy_state": {
+        "name": "Energy state",
+        "state": {
+          "not_used": "Not used",
+          "forced_off": "Forced off (SG Ready 1)",
+          "normal": "Normal operation (SG Ready 2)",
+          "on_recommendation": "On recommendation (SG Ready 3)",
+          "on_command": "On command (SG Ready 4)",
+          "on_command_step2": "On command step 2",
+          "on_recommendation_step1": "On recommendation step 1",
+          "energy_saving": "Energy saving",
+          "super_energy_saving": "Super energy saving"
         }
       }
     },

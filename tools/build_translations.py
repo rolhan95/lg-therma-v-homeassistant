@@ -1,5 +1,7 @@
 """Build translations/en.json and translations/de.json from one table.
 
+Version 1.4.0 (2026-12-23): energy state, heaters, solar pump, cooling; names of
+    the flow status and the disinfection corrected after the LG manual.
 Version 1.3.0 (2026-12-23): options for the flow rate, names of four sensors of
     the refrigerant circuit.
 Version 1.2.0 (2026-12-20): error message when a read_register call is refused
@@ -19,6 +21,25 @@ from pathlib import Path
 from typing import Any
 
 TARGET = Path(__file__).parent.parent / "custom_components" / "lg_therma_v"
+
+# Used by the sensors and the select of the energy state.
+ENERGY_STATES: dict[str, Any] = {
+    "not_used": ("Not used", "Nicht verwendet"),
+    "forced_off": ("Forced off (SG Ready 1)", "Zwangsabschaltung (SG Ready 1)"),
+    "normal": ("Normal operation (SG Ready 2)", "Normalbetrieb (SG Ready 2)"),
+    "on_recommendation": (
+        "On recommendation (SG Ready 3)",
+        "Einschaltempfehlung (SG Ready 3)",
+    ),
+    "on_command": ("On command (SG Ready 4)", "Einschaltbefehl (SG Ready 4)"),
+    "on_command_step2": ("On command step 2", "Einschaltbefehl Stufe 2"),
+    "on_recommendation_step1": (
+        "On recommendation step 1",
+        "Einschaltempfehlung Stufe 1",
+    ),
+    "energy_saving": ("Energy saving", "Energiesparen"),
+    "super_energy_saving": ("Super energy saving", "Starkes Energiesparen"),
+}
 
 # Every leaf is a tuple (English, German).
 T: dict[str, Any] = {
@@ -180,19 +201,19 @@ T: dict[str, Any] = {
             "write": {
                 "title": ("Set points", "Sollwerte"),
                 "description": (
-                    "Writing set points and the operating mode is not confirmed for all devices of this series. Some heat pumps reject these writes. If that happens, you get an error message and a repair notice, and nothing is changed.",
-                    "Das Schreiben von Sollwerten und Betriebsart ist nicht für alle Geräte dieser Baureihe bestätigt. Manche Wärmepumpen lehnen diese Schreibbefehle ab. Dann erhalten Sie eine Fehlermeldung und einen Reparaturhinweis, und es wird nichts geändert.",
+                    "Writing set points, the operating mode and the energy state is not confirmed for all devices of this series. Some heat pumps reject these writes. If that happens, you get an error message and a repair notice, and nothing is changed.",
+                    "Das Schreiben von Sollwerten, Betriebsart und Energiezustand ist nicht für alle Geräte dieser Baureihe bestätigt. Manche Wärmepumpen lehnen diese Schreibbefehle ab. Dann erhalten Sie eine Fehlermeldung und einen Reparaturhinweis, und es wird nichts geändert.",
                 ),
                 "data": {
                     "experimental_setpoints": (
-                        "Allow writing set points and operating mode (experimental)",
-                        "Sollwerte und Betriebsart schreiben (experimentell)",
+                        "Allow writing set points, operating mode and energy state (experimental)",
+                        "Sollwerte, Betriebsart und Energiezustand schreiben (experimentell)",
                     ),
                 },
                 "data_description": {
                     "experimental_setpoints": (
-                        "On: target temperature circuit 1, auto mode offset and hot water target temperature become number fields with fixed limits, the operating mode becomes a selection. Off: these values stay read-only sensors.",
-                        "An: Solltemperatur Kreis 1, Sollwertverschiebung Auto und Warmwasser-Solltemperatur werden zu Zahlenfeldern mit festen Grenzen, die Betriebsart wird zu einer Auswahl. Aus: Diese Werte bleiben Sensoren, die nur gelesen werden.",
+                        "On: target temperature circuit 1, auto mode offset and hot water target temperature become number fields with fixed limits, operating mode and energy state become selections. The heat pump only follows the energy state if it is set to Modbus on its remote. Off: these values stay read-only sensors.",
+                        "An: Solltemperatur Kreis 1, Sollwertverschiebung Auto und Warmwasser-Solltemperatur werden zu Zahlenfeldern mit festen Grenzen, Betriebsart und Energiezustand werden zu Auswahlfeldern. Dem Energiezustand folgt die Wärmepumpe nur, wenn er an ihrer Fernbedienung auf Modbus gestellt ist. Aus: Diese Werte bleiben Sensoren, die nur gelesen werden.",
                     ),
                 },
             },
@@ -260,17 +281,30 @@ T: dict[str, Any] = {
             },
             "dhw_enabled": {"name": ("Hot water enabled", "Warmwasser eingeschaltet")},
             "silent_mode": {"name": ("Silent mode", "Leiser Betrieb")},
-            "water_flow_status": {"name": ("Water flow", "Durchfluss vorhanden")},
+            "water_flow_status": {
+                "name": ("Flow rate too low", "Durchfluss zu niedrig")
+            },
             "water_pump": {"name": ("Water pump", "Wasserpumpe")},
             "external_pump": {"name": ("External pump", "Externe Pumpe")},
             "compressor": {"name": ("Compressor", "Verdichter")},
             "defrost": {"name": ("Defrosting", "Abtauung")},
             "dhw_heating": {"name": ("Hot water heating", "Warmwasserbereitung")},
             "dhw_tank_heater": {
-                "name": ("Hot water tank heater", "Heizstab Warmwasserspeicher")
+                "name": ("Hot water disinfection", "Warmwasser-Desinfektion")
             },
             "silent_mode_status": {
                 "name": ("Silent mode active", "Leiser Betrieb aktiv")
+            },
+            "cooling_active": {"name": ("Cooling active", "Kühlbetrieb aktiv")},
+            "solar_pump": {"name": ("Solar pump", "Solarpumpe")},
+            "backup_heater_step1": {
+                "name": ("Backup heater step 1", "Heizstab Stufe 1")
+            },
+            "backup_heater_step2": {
+                "name": ("Backup heater step 2", "Heizstab Stufe 2")
+            },
+            "dhw_booster_heater": {
+                "name": ("Hot water tank heater", "Heizstab Warmwasserspeicher")
             },
             "error": {"name": ("Error", "Störung")},
         },
@@ -387,7 +421,14 @@ T: dict[str, Any] = {
             "dhw_target_temperature": {
                 "name": ("Hot water target temperature", "Warmwasser-Solltemperatur")
             },
-            "energy_state": {"name": ("Energy state", "Energiezustand")},
+            "energy_state": {
+                "name": ("Energy state", "Energiezustand"),
+                "state": ENERGY_STATES,
+            },
+            "energy_state_input": {
+                "name": ("Energy state input", "Energiezustand Eingang"),
+                "state": ENERGY_STATES,
+            },
             "thermal_power": {"name": ("Thermal power", "Wärmeleistung")},
             "thermal_energy": {"name": ("Thermal energy", "Wärmeenergie")},
             "extracted_energy": {"name": ("Heat extracted", "Entnommene Wärme")},
@@ -420,6 +461,10 @@ T: dict[str, Any] = {
                     "auto": ("Auto", "Auto"),
                     "heat": ("Heating", "Heizen"),
                 },
+            },
+            "energy_state": {
+                "name": ("Energy state", "Energiezustand"),
+                "state": ENERGY_STATES,
             },
         },
         "climate": {

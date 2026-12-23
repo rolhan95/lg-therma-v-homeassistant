@@ -8,6 +8,9 @@
 - Room temperatures of -40 °C or lower are shown as "unknown" (sensor not connected)
 - Four more temperatures of the refrigerant circuit, disabled by default
 - Diagnostics additionally show the flow rate used for the calculation and where it comes from
+- New: energy state (SG Ready) as a selection, part of the experimental set points; the sensor now shows a text instead of the raw number, so automations that use the number must be adjusted
+- New binary sensors: backup heater step 1 and 2, hot water tank heater; disabled by default: cooling active, solar pump. New sensor, disabled by default: energy state input
+- Corrected after the LG manual: "Water flow" is now called "Flow rate too low" (on = too low), and the former "Hot water tank heater" is now "Hot water disinfection"
 
 ## 0.1.1 – 2026-12-20
 
@@ -47,6 +50,9 @@ First release. By default the integration only reads and never sends a write req
 - Raumtemperaturen von -40 °C oder weniger werden als „unbekannt“ angezeigt (Fühler nicht angeschlossen)
 - Vier weitere Temperaturen des Kältekreises, standardmäßig deaktiviert
 - Die Diagnose zeigt zusätzlich den für die Berechnung verwendeten Durchfluss und seine Herkunft
+- Neu: Energiezustand (SG Ready) als Auswahl, Teil der experimentellen Sollwerte; der Sensor zeigt jetzt einen Text statt der Zahl, Automationen mit der Zahl müssen angepasst werden
+- Neue Binärsensoren: Heizstab Stufe 1 und 2, Heizstab Warmwasserspeicher; standardmäßig deaktiviert: Kühlbetrieb aktiv, Solarpumpe. Neuer Sensor, standardmäßig deaktiviert: Energiezustand Eingang
+- Nach dem LG-Handbuch korrigiert: „Durchfluss vorhanden“ heißt jetzt „Durchfluss zu niedrig“ (an = zu niedrig), und der bisherige „Heizstab Warmwasserspeicher“ heißt jetzt „Warmwasser-Desinfektion“
 
 ## 0.1.1 – 20.12.2026
 

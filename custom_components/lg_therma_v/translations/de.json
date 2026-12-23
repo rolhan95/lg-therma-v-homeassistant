@@ -78,12 +78,12 @@
       },
       "write": {
         "title": "Sollwerte",
-        "description": "Das Schreiben von Sollwerten und Betriebsart ist nicht für alle Geräte dieser Baureihe bestätigt. Manche Wärmepumpen lehnen diese Schreibbefehle ab. Dann erhalten Sie eine Fehlermeldung und einen Reparaturhinweis, und es wird nichts geändert.",
+        "description": "Das Schreiben von Sollwerten, Betriebsart und Energiezustand ist nicht für alle Geräte dieser Baureihe bestätigt. Manche Wärmepumpen lehnen diese Schreibbefehle ab. Dann erhalten Sie eine Fehlermeldung und einen Reparaturhinweis, und es wird nichts geändert.",
         "data": {
-          "experimental_setpoints": "Sollwerte und Betriebsart schreiben (experimentell)"
+          "experimental_setpoints": "Sollwerte, Betriebsart und Energiezustand schreiben (experimentell)"
         },
         "data_description": {
-          "experimental_setpoints": "An: Solltemperatur Kreis 1, Sollwertverschiebung Auto und Warmwasser-Solltemperatur werden zu Zahlenfeldern mit festen Grenzen, die Betriebsart wird zu einer Auswahl. Aus: Diese Werte bleiben Sensoren, die nur gelesen werden."
+          "experimental_setpoints": "An: Solltemperatur Kreis 1, Sollwertverschiebung Auto und Warmwasser-Solltemperatur werden zu Zahlenfeldern mit festen Grenzen, Betriebsart und Energiezustand werden zu Auswahlfeldern. Dem Energiezustand folgt die Wärmepumpe nur, wenn er an ihrer Fernbedienung auf Modbus gestellt ist. Aus: Diese Werte bleiben Sensoren, die nur gelesen werden."
         }
       },
       "setpoints": {
@@ -131,7 +131,7 @@
         "name": "Leiser Betrieb"
       },
       "water_flow_status": {
-        "name": "Durchfluss vorhanden"
+        "name": "Durchfluss zu niedrig"
       },
       "water_pump": {
         "name": "Wasserpumpe"
@@ -149,10 +149,25 @@
         "name": "Warmwasserbereitung"
       },
       "dhw_tank_heater": {
-        "name": "Heizstab Warmwasserspeicher"
+        "name": "Warmwasser-Desinfektion"
       },
       "silent_mode_status": {
         "name": "Leiser Betrieb aktiv"
+      },
+      "cooling_active": {
+        "name": "Kühlbetrieb aktiv"
+      },
+      "solar_pump": {
+        "name": "Solarpumpe"
+      },
+      "backup_heater_step1": {
+        "name": "Heizstab Stufe 1"
+      },
+      "backup_heater_step2": {
+        "name": "Heizstab Stufe 2"
+      },
+      "dhw_booster_heater": {
+        "name": "Heizstab Warmwasserspeicher"
       },
       "error": {
         "name": "Störung"
@@ -262,7 +277,32 @@
         "name": "Warmwasser-Solltemperatur"
       },
       "energy_state": {
-        "name": "Energiezustand"
+        "name": "Energiezustand",
+        "state": {
+          "not_used": "Nicht verwendet",
+          "forced_off": "Zwangsabschaltung (SG Ready 1)",
+          "normal": "Normalbetrieb (SG Ready 2)",
+          "on_recommendation": "Einschaltempfehlung (SG Ready 3)",
+          "on_command": "Einschaltbefehl (SG Ready 4)",
+          "on_command_step2": "Einschaltbefehl Stufe 2",
+          "on_recommendation_step1": "Einschaltempfehlung Stufe 1",
+          "energy_saving": "Energiesparen",
+          "super_energy_saving": "Starkes Energiesparen"
+        }
+      },
+      "energy_state_input": {
+        "name": "Energiezustand Eingang",
+        "state": {
+          "not_used": "Nicht verwendet",
+          "forced_off": "Zwangsabschaltung (SG Ready 1)",
+          "normal": "Normalbetrieb (SG Ready 2)",
+          "on_recommendation": "Einschaltempfehlung (SG Ready 3)",
+          "on_command": "Einschaltbefehl (SG Ready 4)",
+          "on_command_step2": "Einschaltbefehl Stufe 2",
+          "on_recommendation_step1": "Einschaltempfehlung Stufe 1",
+          "energy_saving": "Energiesparen",
+          "super_energy_saving": "Starkes Energiesparen"
+        }
       },
       "thermal_power": {
         "name": "Wärmeleistung"
@@ -306,6 +346,20 @@
           "cool": "Kühlen",
           "auto": "Auto",
           "heat": "Heizen"
+        }
+      },
+      "energy_state": {
+        "name": "Energiezustand",
+        "state": {
+          "not_used": "Nicht verwendet",
+          "forced_off": "Zwangsabschaltung (SG Ready 1)",
+          "normal": "Normalbetrieb (SG Ready 2)",
+          "on_recommendation": "Einschaltempfehlung (SG Ready 3)",
+          "on_command": "Einschaltbefehl (SG Ready 4)",
+          "on_command_step2": "Einschaltbefehl Stufe 2",
+          "on_recommendation_step1": "Einschaltempfehlung Stufe 1",
+          "energy_saving": "Energiesparen",
+          "super_energy_saving": "Starkes Energiesparen"
         }
       }
     },

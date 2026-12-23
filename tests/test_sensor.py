@@ -239,6 +239,23 @@ async def test_cop_sensor_only_with_power_sensor(
     assert registry.async_get_entity_id("sensor", "lg_therma_v", unique_id) is None
 
 
+async def test_heater_status_and_energy_state(
+    hass: HomeAssistant, heat_pump: FakeHeatPump, config_entry: MockConfigEntry
+) -> None:
+    """Every heater has its own address and the energy state is a text."""
+    heat_pump.registers["discrete"].update({10: 1, 11: 0, 12: 1})
+    heat_pump.registers["holding"][9] = 2
+    await _setup_with(hass, config_entry)
+    for key, expected in (
+        ("backup_heater_step1", "on"),
+        ("backup_heater_step2", "off"),
+        ("dhw_booster_heater", "on"),
+    ):
+        assert state_of(hass, config_entry, "binary_sensor", key) == expected
+    assert state_of(hass, config_entry, "sensor", "energy_state") == "normal"
+    assert heat_pump.writes == []
+
+
 async def test_disabled_by_default_entities(
     hass: HomeAssistant, heat_pump: FakeHeatPump, loaded_entry: MockConfigEntry
 ) -> None:
@@ -250,6 +267,8 @@ async def test_disabled_by_default_entities(
         ("sensor", "circuit2_flow_temperature"),
         ("binary_sensor", "external_pump"),
         ("binary_sensor", "dhw_tank_heater"),
+        ("binary_sensor", "solar_pump"),
+        ("sensor", "energy_state_input"),
     ):
         entry = registry.async_get(entity_id(hass, loaded_entry, platform, key))
         assert entry.disabled_by is er.RegistryEntryDisabler.INTEGRATION

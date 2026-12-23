@@ -20,7 +20,7 @@ This is a private hobby project. It is not affiliated with LG Electronics.
 - Connection through an RS-485 to LAN gateway in **Modbus TCP** mode or in transparent mode (**RTU over TCP**), or through a **serial** USB RS-485 adapter
 - Setup entirely in the user interface, no YAML
 - Sensors: water inlet and outlet temperature, hot water tank, room and outdoor temperature, flow rate, water pressure, compressor frequency, operating state, error code
-- Binary sensors: water pump, compressor, defrosting, error, heating/cooling enabled, hot water enabled, silent mode
+- Binary sensors: water pump, compressor, defrosting, backup heater (two steps), hot water tank heater, error, heating/cooling enabled, hot water enabled, silent mode
 - The current settings of the heat pump as read-only sensors: operating mode, control method, target temperatures, auto mode offset, energy state
 - Calculated sensors:
   - **Thermal power** in kW from flow rate and temperature difference
@@ -31,7 +31,7 @@ This is a private hobby project. It is not affiliated with LG Electronics.
 - After a connection error all entities become unavailable and the integration reconnects with an increasing interval (up to 5 minutes)
 - Diagnostics with a raw dump of every register that was read
 - Service `lg_therma_v.read_register` to read any address for testing
-- Optional write access: switches for heating/cooling, hot water and silent mode; as an experimental option set points, operating mode and a climate entity. Every write is read back and checked
+- Optional write access: switches for heating/cooling, hot water and silent mode; as an experimental option set points, operating mode, energy state (SG Ready) and a climate entity. Every write is read back and checked
 - German and English
 
 ## Requirements
@@ -70,7 +70,7 @@ Write access is off by default. It has three levels, each set under **Configure*
 | Level | What you get | Registers |
 |---|---|---|
 | Allow write access | Switches for heating/cooling, hot water and silent mode | Coils 0 to 2 |
-| Set points and operating mode (experimental) | Number fields for the target temperature of circuit 1, the auto mode offset and the hot water target temperature; a selection for the operating mode | Holding registers 0, 2, 4, 8 |
+| Set points, operating mode and energy state (experimental) | Number fields for the target temperature of circuit 1, the auto mode offset and the hot water target temperature; selections for the operating mode and the energy state | Holding registers 0, 2, 4, 8, 9 |
 | Climate entity for circuit 1 | A thermostat entity that combines on/off, operating mode and target temperature | the same registers |
 
 A value that can be written is shown by one entity only: the switch replaces the binary sensor of the same coil, the number field replaces the sensor of the same set point.
@@ -84,7 +84,15 @@ These safeguards apply to every write:
 - **Read-back check.** After every write the value is read back. If it differs, or if the heat pump rejects the write, you get an error message and a repair notice. The entity keeps showing the value of the heat pump.
 - **Write lock for set points.** Each set point is written at most once every 15 minutes and only if it changes by at least 1 K. Both values can be changed in the options (1 to 240 minutes, 0.5 to 5 K). A change that comes too early or is too small is refused with a message and is not made up for later. Automations that adjust a set point should therefore not run more often than the lock allows.
 
-Switches and the operating mode have no write lock.
+Switches, the operating mode and the energy state have no write lock.
+
+### Energy state (SG Ready)
+
+With the energy state an automation can, for example, use surplus solar power. What the heat pump does in each state, such as by how much it raises the target temperatures, is set on its wired remote.
+
+- The heat pump only follows the value if the energy state is set to **Modbus** in the installer settings of the remote. With the setting "Not use" or "Digital input" the value has no effect.
+- **Forced off** switches the heat pump off until another state is written. The integration does not reset the state by itself, not even when Home Assistant stops. Make sure your automation always returns to **Normal operation**.
+- Higher states can raise the hot water temperature. Mind the risk of scalding.
 
 ## Calculated sensors
 
@@ -102,7 +110,7 @@ Both counters survive restarts. Time without data, for example during a connecti
 
 ## Checking the registers on your device
 
-LG has not published a register list. The register map of this integration was compiled from community sources and may differ on your unit. To check it:
+The register map is based on the Modbus table in LG's installation manual for the Therma V Monobloc 3 Series and was extended from community sources. It may differ on your unit. To check it:
 
 - **Diagnostics**: on the device page choose "Download diagnostics". The file lists every register that was read with its raw value, the signed value and the decoded value.
 - **Service** `lg_therma_v.read_register`: reads any address. It is available to administrators and to automations and scripts, and one call runs at a time. For example
@@ -119,17 +127,19 @@ If the heat pump rejects an address in three poll cycles in a row, the integrati
 
 ## Register map of the profile "Therma V R32 Monobloc (2021)"
 
-Addresses are counted from 0. The LG manual counts from 1 with a leading type digit: manual number 30013 is input register 12. Measurements are read as input registers, settings as holding registers. Only coils 0 to 2 and holding registers 0, 2, 4 and 8 can be written, and only with write access.
+Addresses are counted from 0. The LG manual counts from 1 with a leading type digit: manual number 30013 is input register 12. Measurements are read as input registers, settings as holding registers. Only coils 0 to 2 and holding registers 0, 2, 4, 8 and 9 can be written, and only with write access.
 
 | Type | Address | Content | Scale | Sources |
 |---|---|---|---|---|
 | Coil | 0 / 1 / 2 | Heating/cooling on, hot water on, silent mode | – | agree |
 | Discrete | 1 / 3 / 4 / 13 | Water pump, compressor, defrost, error | – | agree |
-| Discrete | 0, 2, 5, 6, 7 | Water flow, external pump, hot water heating, tank heater, silent mode active | – | two sources, disabled by default |
+| Discrete | 0, 2, 5, 6, 7, 8, 9 | Flow rate too low, external pump, hot water heating, hot water disinfection, silent mode active, cooling active, solar pump | – | LG manual, disabled by default |
+| Discrete | 10 / 11 / 12 | Backup heater step 1, step 2, hot water tank heater | – | LG manual |
 | Input | 0 | Error code | – | agree |
-| Input | 1 | Operating state (0 standby, 1 cooling, 2 heating) | – | values from one source |
+| Input | 1 | Operating state (0 standby, 1 cooling, 2 heating) | – | LG manual |
 | Input | 2 / 3 / 5 / 7 | Inlet, outlet, hot water tank, room temperature | 0.1 °C, signed | agree |
 | Input | 8 | Flow rate | 0.1 l/min | agree |
+| Input | 11 | Energy state input (0 to 8 as holding 9) | – | LG manual, disabled by default |
 | Input | 12 | Outdoor temperature | 0.1 °C, signed | agree |
 | Input | 13 | Water pressure | 0.1 bar | one source says 0.01 bar |
 | Input | 24 | Compressor frequency | Hz | one source converts to rpm |
@@ -137,11 +147,11 @@ Addresses are counted from 0. The LG manual counts from 1 with a leading type di
 | Input | 18, 19, 22, 23 | Suction gas, discharge gas, high and low pressure | 0.1 °C, 0.01 bar | scale of the pressures from one source, disabled by default |
 | Input | 16, 17, 20, 21 | Refrigerant pipe (inlet, outlet), evaporator (inlet, outlet) | 0.1 °C | named differently by the sources, disabled by default |
 | Holding | 0 | Operating mode (0 cooling, 3 auto, 4 heating) | – | agree |
-| Holding | 1 | Control method (0 outlet, 1 inlet, 2 room air) | – | one source says hot water set point |
+| Holding | 1 | Control method (0 outlet, 1 inlet, 2 room air) | – | LG manual; one source says hot water set point |
 | Holding | 2 | Target temperature circuit 1 | 0.1 °C | agree |
 | Holding | 4 | Auto mode offset circuit 1 | K, signed | two sources |
 | Holding | 8 | Hot water target temperature | 0.1 °C | three sources |
-| Holding | 9 | Energy state | raw value | value table unknown |
+| Holding | 9 | Energy state: 0 not used, 1 forced off, 2 normal, 3 on recommendation, 4 on command, 5 on command step 2, 6 on recommendation step 1, 7 energy saving, 8 super energy saving | – | LG manual |
 
 Units with the external LG module PMBUSB00A use different addresses and need their own profile.
 
