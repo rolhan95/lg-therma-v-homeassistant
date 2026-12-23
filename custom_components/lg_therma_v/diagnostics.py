@@ -89,6 +89,8 @@ async def async_get_config_entry_diagnostics(
             ),
         },
         "calculated": {
+            "flow_source": coordinator.flow_source,
+            "flow_rate_l_min": data.flow_rate,
             "thermal_power_kw": data.thermal_power,
             "defrosting": data.defrosting,
             "heat_energy_kwh_since_start": data.heat_energy,

@@ -10,9 +10,9 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlowWithReload,
 )
-from homeassistant.const import CONF_HOST, CONF_PORT
+from homeassistant.const import CONF_HOST, CONF_PORT, UnitOfVolumeFlowRate
 from homeassistant.core import callback
-from homeassistant.helpers import selector
+from homeassistant.helpers import entity_registry as er, selector
 import voluptuous as vol
 
 from . import connection_settings
@@ -28,6 +28,8 @@ from .const import (
     CONF_CLIMATE,
     CONF_CONNECTION_TYPE,
     CONF_EXPERIMENTAL_SETPOINTS,
+    CONF_FIXED_FLOW_RATE,
+    CONF_FLOW_SENSOR,
     CONF_POWER_SENSOR,
     CONF_PROFILE,
     CONF_SCAN_INTERVAL,
@@ -45,10 +47,12 @@ from .const import (
     DEFAULT_SETPOINT_MIN_CHANGE,
     DEFAULT_SLAVE_ID,
     DOMAIN,
+    MAX_FIXED_FLOW_RATE,
     MAX_SCAN_INTERVAL,
     MAX_SETPOINT_INTERVAL,
     MAX_SETPOINT_MIN_CHANGE,
     MAX_SLAVE_ID,
+    MIN_FIXED_FLOW_RATE,
     MIN_SCAN_INTERVAL,
     MIN_SETPOINT_INTERVAL,
     MIN_SETPOINT_MIN_CHANGE,
@@ -301,7 +305,7 @@ class ThermaVConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class ThermaVOptionsFlow(OptionsFlowWithReload):
-    """Options: poll interval, COP sensor and what may be written.
+    """Options: poll interval, power and flow source and what may be written.
 
     The steps only ask what is possible: the set points are only offered with
     write access, and their details only if the set points are allowed.
@@ -314,19 +318,36 @@ class ThermaVOptionsFlow(OptionsFlowWithReload):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Ask for poll interval, power sensor and write access."""
-        if user_input is not None:
+        """Ask for poll interval, power sensor, flow source and write access."""
+        errors: dict[str, str] = {}
+        if user_input is not None and (
+            user_input.get(CONF_FLOW_SENSOR) and user_input.get(CONF_FIXED_FLOW_RATE)
+        ):
+            errors["base"] = "one_flow_source"
+        elif user_input is not None:
             self._options = {
                 CONF_SCAN_INTERVAL: int(user_input[CONF_SCAN_INTERVAL]),
                 CONF_ALLOW_WRITE: bool(user_input[CONF_ALLOW_WRITE]),
             }
             if user_input.get(CONF_POWER_SENSOR):
                 self._options[CONF_POWER_SENSOR] = user_input[CONF_POWER_SENSOR]
+            if user_input.get(CONF_FLOW_SENSOR):
+                self._options[CONF_FLOW_SENSOR] = user_input[CONF_FLOW_SENSOR]
+            if user_input.get(CONF_FIXED_FLOW_RATE):
+                self._options[CONF_FIXED_FLOW_RATE] = float(
+                    user_input[CONF_FIXED_FLOW_RATE]
+                )
             if self._options[CONF_ALLOW_WRITE]:
                 return await self.async_step_write()
             return self.async_create_entry(data=self._options)
 
-        options = self.config_entry.options
+        options = self.config_entry.options if user_input is None else user_input
+        own_entities = [
+            entity.entity_id
+            for entity in er.async_entries_for_config_entry(
+                er.async_get(self.hass), self.config_entry.entry_id
+            )
+        ]
         schema = vol.Schema(
             {
                 vol.Required(
@@ -339,12 +360,34 @@ class ThermaVOptionsFlow(OptionsFlowWithReload):
                 ): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain="sensor", device_class="power")
                 ),
+                vol.Optional(
+                    CONF_FLOW_SENSOR,
+                    description={"suggested_value": options.get(CONF_FLOW_SENSOR)},
+                ): selector.EntitySelector(
+                    selector.EntitySelectorConfig(
+                        domain="sensor",
+                        device_class="volume_flow_rate",
+                        exclude_entities=own_entities,
+                    )
+                ),
+                vol.Optional(
+                    CONF_FIXED_FLOW_RATE,
+                    description={"suggested_value": options.get(CONF_FIXED_FLOW_RATE)},
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=MIN_FIXED_FLOW_RATE,
+                        max=MAX_FIXED_FLOW_RATE,
+                        step=0.1,
+                        unit_of_measurement=UnitOfVolumeFlowRate.LITERS_PER_MINUTE,
+                        mode=selector.NumberSelectorMode.BOX,
+                    )
+                ),
                 vol.Required(
                     CONF_ALLOW_WRITE, default=options.get(CONF_ALLOW_WRITE, False)
                 ): selector.BooleanSelector(),
             }
         )
-        return self.async_show_form(step_id="init", data_schema=schema)
+        return self.async_show_form(step_id="init", data_schema=schema, errors=errors)
 
     async def async_step_write(
         self, user_input: dict[str, Any] | None = None

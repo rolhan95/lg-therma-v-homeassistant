@@ -27,6 +27,9 @@ MAX_SLAVE_ID: Final = 247
 # Options
 CONF_SCAN_INTERVAL: Final = "scan_interval"
 CONF_POWER_SENSOR: Final = "power_sensor"
+# Replacement for the flow rate of the heat pump (one of the two)
+CONF_FLOW_SENSOR: Final = "flow_sensor"
+CONF_FIXED_FLOW_RATE: Final = "fixed_flow_rate"  # l/min
 
 CONF_ALLOW_WRITE: Final = "allow_write"
 CONF_EXPERIMENTAL_SETPOINTS: Final = "experimental_setpoints"
@@ -37,6 +40,9 @@ CONF_SETPOINT_MIN_CHANGE: Final = "setpoint_min_change"
 DEFAULT_SCAN_INTERVAL: Final = 30
 MIN_SCAN_INTERVAL: Final = 10
 MAX_SCAN_INTERVAL: Final = 120
+
+MIN_FIXED_FLOW_RATE: Final = 1.0  # l/min
+MAX_FIXED_FLOW_RATE: Final = 100.0
 
 # A set point is written at most once per interval and only if it changes by
 # at least the minimum change. Both protect the heat pump from frequent writes.
