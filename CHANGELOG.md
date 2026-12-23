@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Logo of the integration for light and dark themes, next to the icon
+
 ## 0.1.1 – 2026-12-20
 
 Security and robustness fixes after a security review of version 0.1.0.

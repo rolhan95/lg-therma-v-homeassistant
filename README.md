@@ -1,5 +1,12 @@
 # LG Therma V (Modbus) for Home Assistant
 
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/rolhan95/lg-therma-v-homeassistant/main/custom_components/lg_therma_v/brand/dark_logo.png">
+    <img src="https://raw.githubusercontent.com/rolhan95/lg-therma-v-homeassistant/main/custom_components/lg_therma_v/brand/logo.png" alt="LG Therma V (Modbus)" height="64">
+  </picture>
+</p>
+
 [Deutsche Fassung](README.de.md)
 
 A Home Assistant integration that connects an LG Therma V air-to-water heat pump via Modbus. It was developed for the Therma V R32 Monobloc HM121M U33 (12 kW, built 2021) with Modbus RTU on the outdoor unit.
