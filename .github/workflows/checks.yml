@@ -53,10 +53,16 @@ jobs:
           python-version: "3.14"
           cache: pip
           cache-dependency-path: requirements_test.txt
+      # Home Assistant pins the versions of its own dependencies in a file
+      # inside the package. Without it pip takes the newest release of each
+      # library, which may no longer fit this Home Assistant version.
       - name: Install test requirements
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements_test.txt
+          version="$(grep '^pytest-homeassistant==' requirements_test.txt | cut -d= -f3)"
+          pip install --no-deps "homeassistant==${version}"
+          constraints="$(python -c 'from importlib.util import find_spec; from pathlib import Path; print(Path(find_spec("homeassistant").origin).parent / "package_constraints.txt")')"
+          pip install -r requirements_test.txt -c "${constraints}"
       - name: Translations are up to date
         run: |
           python tools/build_translations.py

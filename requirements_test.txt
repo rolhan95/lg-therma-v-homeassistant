@@ -1,4 +1,7 @@
 # Test environment for Home Assistant 2026.12.3 (Python 3.14)
+# Install it with the versions Home Assistant pins for its dependencies:
+#   pip install -r requirements_test.txt -c <site-packages>/homeassistant/package_constraints.txt
+# The checks do this themselves (.github/workflows/checks.yml).
 pytest-homeassistant==2026.12.3
 pytest-cov==7.1.0
 ruff==0.17.8
