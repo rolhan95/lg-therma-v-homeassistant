@@ -17,6 +17,16 @@ A Home Assistant integration that connects an LG Therma V air-to-water heat pump
 
 This is a private hobby project. It is not affiliated with LG Electronics.
 
+## Screenshots
+
+All pictures show simulated devices and example values. Select a picture to enlarge it.
+
+<a href="https://raw.githubusercontent.com/rolhan95/lg-therma-v-homeassistant/main/docs/images/dashboard.en.png"><img src="https://raw.githubusercontent.com/rolhan95/lg-therma-v-homeassistant/main/docs/images/dashboard.en.png" alt="Dashboard with heating circuit, temperature curves, COP and thermal power" width="860"></a>
+
+| Setup | Device | Options |
+| :---: | :---: | :---: |
+| <a href="https://raw.githubusercontent.com/rolhan95/lg-therma-v-homeassistant/main/docs/images/setup.en.png"><img src="https://raw.githubusercontent.com/rolhan95/lg-therma-v-homeassistant/main/docs/images/setup.en.png" alt="Setup dialog with connection type, slave ID, device profile, poll interval and write access" width="270"></a> | <a href="https://raw.githubusercontent.com/rolhan95/lg-therma-v-homeassistant/main/docs/images/device.en.png"><img src="https://raw.githubusercontent.com/rolhan95/lg-therma-v-homeassistant/main/docs/images/device.en.png" alt="Device page of the heat pump with its settings and sensors" width="270"></a> | <a href="https://raw.githubusercontent.com/rolhan95/lg-therma-v-homeassistant/main/docs/images/options.en.png"><img src="https://raw.githubusercontent.com/rolhan95/lg-therma-v-homeassistant/main/docs/images/options.en.png" alt="Options with power sensor, flow rate source and write access" width="270"></a> |
+
 ## Features
 
 - Connection through an RS-485 to LAN gateway in **Modbus TCP** mode or in transparent mode (**RTU over TCP**), or through a **serial** USB RS-485 adapter
