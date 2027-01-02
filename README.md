@@ -9,6 +9,8 @@
 
 [Deutsche Fassung](README.de.md)
 
+[![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=rolhan95&repository=lg-therma-v-homeassistant&category=integration)
+
 A Home Assistant integration that connects an LG Therma V air-to-water heat pump via Modbus. It was developed for the Therma V R32 Monobloc HM121M U33 (12 kW, built 2021) with Modbus RTU on the outdoor unit.
 
 **By default the integration only reads.** It never sends a write request to the heat pump unless you allow write access in the options.
@@ -50,6 +52,20 @@ Gateway settings: 9600 baud, 8N1, and one of these modes:
 Some sources say that Modbus has to be enabled with DIP switches on the heat pump's board before it answers. Check the installation manual of your unit.
 
 ## Installation
+
+**The quickest way is to use the two buttons** (HACS has to be installed):
+
+1. Open the repository in HACS, choose **Download** and restart Home Assistant:
+
+   [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=rolhan95&repository=lg-therma-v-homeassistant&category=integration)
+
+2. After the restart, start the setup:
+
+   [![Set up the integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=lg_therma_v)
+
+The first time, the "My Home Assistant" page asks for the address of your Home Assistant.
+
+To do it by hand:
 
 1. In Home Assistant open the Marketplace (HACS) and add `https://github.com/rolhan95/lg-therma-v-homeassistant` as a custom repository of type "Integration".
 2. Install "LG Therma V (Modbus)" and restart Home Assistant if asked.
