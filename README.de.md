@@ -17,6 +17,16 @@ Eine Home-Assistant-Integration, die eine LG-Therma-V-Luft-Wasser-Wärmepumpe ü
 
 Dies ist ein privates Hobbyprojekt. Es steht in keiner Verbindung zu LG Electronics.
 
+## Bilder
+
+Alle Bilder zeigen nachgebildete Geräte und Beispielwerte. Ein Klick vergrößert das Bild.
+
+<a href="https://raw.githubusercontent.com/rolhan95/lg-therma-v-homeassistant/main/docs/images/dashboard.de.png"><img src="https://raw.githubusercontent.com/rolhan95/lg-therma-v-homeassistant/main/docs/images/dashboard.de.png" alt="Dashboard mit Heizkreis, Temperaturverlauf, Leistungszahl und Wärmeleistung" width="860"></a>
+
+| Einrichtung | Gerät | Optionen |
+| :---: | :---: | :---: |
+| <a href="https://raw.githubusercontent.com/rolhan95/lg-therma-v-homeassistant/main/docs/images/setup.de.png"><img src="https://raw.githubusercontent.com/rolhan95/lg-therma-v-homeassistant/main/docs/images/setup.de.png" alt="Einrichtungsdialog mit Verbindungsart, Slave-ID, Geräteprofil, Abfrageintervall und Schreibzugriff" width="270"></a> | <a href="https://raw.githubusercontent.com/rolhan95/lg-therma-v-homeassistant/main/docs/images/device.de.png"><img src="https://raw.githubusercontent.com/rolhan95/lg-therma-v-homeassistant/main/docs/images/device.de.png" alt="Geräteseite der Wärmepumpe mit Einstellungen und Sensoren" width="270"></a> | <a href="https://raw.githubusercontent.com/rolhan95/lg-therma-v-homeassistant/main/docs/images/options.de.png"><img src="https://raw.githubusercontent.com/rolhan95/lg-therma-v-homeassistant/main/docs/images/options.de.png" alt="Optionen mit Leistungssensor, Quelle für den Durchfluss und Schreibzugriff" width="270"></a> |
+
 ## Funktionen
 
 - Verbindung über ein RS-485-zu-LAN-Gateway im Modus **Modbus TCP** oder im transparenten Modus (**RTU über TCP**) oder über einen **seriellen** USB-RS-485-Adapter
